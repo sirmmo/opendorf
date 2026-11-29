@@ -6,6 +6,13 @@
 <title>OpenDorf</title>
 <meta name="description" content="Grow a medieval realm one hex tile at a time.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 28 9v14l-12 7L4 23V9z' fill='%23b9d24a' stroke='%233b2a1a' stroke-width='2'/%3E%3Cpath d='M11 22v-6l5-4 5 4v6z' fill='%233f7fd9' stroke='%233b2a1a' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#9fd3ec">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OpenDorf">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
 <script src="js/wavedash.js"></script>
@@ -85,8 +92,10 @@
       <div><b>Keys</b> · <kbd>Z</kbd> undo · <kbd>X</kbd> discard · <kbd>C</kbd> center · <kbd>L</kbd> achievements · <kbd>Q</kbd>/<kbd>E</kbd> rotate the view · <kbd>WASD</kbd> move</div>
       <div><b>Sandbox</b> · menu → <i>Sandbox</i> to choose every tile yourself, with no end · <kbd>T</kbd> next tile</div>
       <div><b>Together</b> · menu → <i>Play together</i> · lay or discard your tile, and the turn passes on · no undo</div>
+      <div><b>As an app</b> · menu → <i>Install the app</i>, or on an iPhone Share → <i>Add to Home Screen</i> · plays offline, but for online rooms</div>
     </div>
     <button class="btn" id="bHelpClose">Start building</button>
+    <div class="install-slot" data-button="btn alt" data-note="Its own window and icon; plays offline, but for online rooms"></div>
     <p class="credits">Models: KayKit Medieval Hexagon Pack by Kay Lousberg, Ultimate Modular Ruins Pack by Quaternius, Nature Kit and Graveyard Kit by Kenney (CC0). Code: GPL-3.0.</p>
   </div>
 </div>
@@ -108,6 +117,7 @@
     <button class="btn sandbox-only" id="bLeave">Back to my realm</button>
     <button class="btn alt sandbox-only" id="bNewSandbox">New sandbox realm</button>
     <button class="btn alt" id="bGeo">Download map (GeoJSON)</button>
+    <div class="install-slot" data-button="btn alt" data-note="Plays offline, but for online rooms"></div>
     <p class="best normal-only">Best renown: <b id="best">0</b></p>
     <button class="btn ghost" id="bMenuClose">Back</button>
   </div>

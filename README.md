@@ -6,6 +6,16 @@ around them to work.
 
 **Play:** https://sirmmo.github.io/opendorf/
 
+## Install it
+
+OpenDorf installs as an app, in its own window with its own icon: in Chrome or Edge (Android,
+Windows, macOS, Linux) choose *Install the app* in the menu (or on the first help sheet), or the
+browser's install icon; on an iPhone or iPad, open it in Safari and tap Share › Add to Home Screen.
+Once it has loaded it plays offline: your realm, the sandbox and games together on one device.
+Online rooms need a connection to the game server (offline, the lobby says it cannot reach it), as
+do collecting badges and the links to OpenDelve and OpenInn. A new version is picked up on the
+next start with a connection.
+
 ## How it plays
 
 1. **Lay tiles** next to your realm. Roads and rivers must carry on, and a beach must run on
@@ -220,6 +230,7 @@ node tools/balance.mjs 1 2 3      # greedy games per seed: length, score, buildi
 | `js/view.js` | three.js board, ghost tile, spots, construction animation, hand thumbnails |
 | `js/geojson.js`, `js/geo.js` | GeoJSON export: projection and merging tiles into outlines |
 | `js/main.js` | Input, HUD, saving, undo, map download, achievements; playing together (setup, curtain, online room) |
+| `manifest.webmanifest`, `sw.js`, `icons/`, `js/install.js` | Installing as an app and playing offline: the service worker caches the game (code network first, models cache first), registered only in the top window over http(s); the Pages workflow stamps it with the commit, and the Wavedash and itch.io builds leave it out |
 | `achievements.json`, `vendor/openachievements/` | Achievements and stats; the openachievements browser host and its `.wasm` |
 | `tools/edges.py`, `tools/heights.py` | Measure which tile edges carry road, river or sea, and the height of each corner, from the KayKit meshes |
 | `models/` | The subset of the KayKit packs the game uses (glTF + each pack's shared texture); `models/ruins/` the Quaternius ruins pieces (GLB, flat colours); `models/nature/` and `models/graveyard/` the Kenney pieces (GLB; the Graveyard Kit with its own `Textures/colormap.png`) |

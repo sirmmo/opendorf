@@ -4,6 +4,7 @@ import { BANNERS, BUILDINGS, CAMPS, PALETTE, PALETTE_GROUPS, tileName } from './
 import { toGeoJSON } from './geojson.js';
 import { loadSaved as loadSlot, saveGame } from './saves.js';
 import * as Net from './net.js';
+import { keepForOffline } from './install.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -1446,6 +1447,7 @@ async function boot() {
   }
   $('loading').hidden = true;
   window.WavedashHook?.ready(); // on Wavedash: loaded, show the game
+  keepForOffline(); // installed as an app: every model is kept for playing offline
   $('hud').hidden = false;
   insets();
   view.shift = view.shiftGoal;
