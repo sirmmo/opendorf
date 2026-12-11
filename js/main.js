@@ -16,6 +16,7 @@ const view = new View($('scene'));
 let state = null;
 let undoJSON = null;
 let spots = new Map(); // "q,r" -> legal rotations for the current tile
+let saidNowhere = null; // the tile we last said fits nowhere
 let hover = null; // cell under the mouse
 let selected = null; // cell chosen by touch
 let wantRot = 0; // the rotation the player asked for
@@ -169,6 +170,12 @@ function onTurn() {
   }
   $('bUndo').disabled = !undoJSON || !!together;
   $('bDiscard').disabled = !canAct();
+  // A tile with nowhere to go (a marsh far from water, a coast with no shore to join): say so
+  // once, so the tray never seems stuck.
+  if (piece && !spots.size && !state.over && canAct() && piece !== saidNowhere) {
+    saidNowhere = piece;
+    toast(R.isSandbox(state) ? `${tileName(piece)} fits nowhere yet: choose another tile.` : `${tileName(piece)} fits nowhere yet: discard it (X).`);
+  }
   if (state.over) setTimeout(showOver, 900);
 }
 
