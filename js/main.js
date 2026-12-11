@@ -365,6 +365,11 @@ function react(events) {
       toast(`<b>${CAMPS[e.camp].name}</b> cleared · +${e.pts} renown${forWhom(e)}${more(e.tiles)}`);
     }
     if (e.type === 'dungeon') toast('A dark way opens under the mountain. <b>Tap it</b> to look inside.');
+    if (e.type === 'regrow') {
+      delay += 0.3;
+      floater(e.q, e.r, 'Grown back', 'build', delay);
+      toast(`The woods grow back · +${e.pts} renown${forWhom(e)}`);
+    }
     if (e.type === 'charter') {
       const whose = e.private !== undefined ? `${who(e.private)}'s charter` : 'Charter';
       toast(`${whose} fulfilled: ${e.text} · <b>+${e.pts}</b>${forWhom(e)}${more(e.tiles)}`);
@@ -403,6 +408,8 @@ function tally(events) {
     if (e.type !== 'build') continue;
     if (e.building === 'castle') oa.unlock('CASTLE_ON_THE_HILL');
     if (e.building === 'academy') oa.unlock('SEAT_OF_LEARNING');
+    if (e.building === 'walls') oa.unlock('WALLED_TOWN');
+    if (e.building === 'harbour') oa.unlock('SAFE_HARBOUR');
     if (TRADES.includes(e.building) && TRADES.every((b) => R.countBuilt(state, b) > 0)) oa.unlock('EVERY_TRADE');
   }
 }
@@ -749,6 +756,31 @@ function showInn(t) {
   $('inn').hidden = false;
 }
 
+// Ruins, a dig site or a wreck: a card to excavate it in ArchaeoDig; the Academy: a card to open
+// the realm's museum in Wunderkammer. Both live on ingmmo.com, where the digs' finds are kept for
+// the museum. On Wavedash (another site) they open there all the same; the way back is the tab.
+const onWavedash = () => !!window.Wavedash;
+// Opening a dig or the museum: one-off achievements (not in games together, as the map download).
+const unlockOnce = (id) => { if (!together) window.openachievements?.unlock(id); };
+const backHere = () => (onWavedash() ? '' : location.href.split('#')[0]);
+const ELSEWHERE = ' On Wavedash it opens on ingmmo.com: come back to this tab when you are done.';
+function showDig(t) {
+  const d = R.digOf(state, t);
+  if (!d) return;
+  $('digTitle').textContent = d.kind === 'wreck' ? 'A wreck in the shallows' : t.building === 'digsite' ? 'The dig site' : 'Ruins of an older realm';
+  $('digText').textContent = d.kind === 'wreck'
+    ? 'Timbers of an old ship show at low tide where the sea washed her ashore. Dig her out of the sand, layer by layer: on the shore, not under water.'
+    : `${d.name.replace(/ \(.*/, '')}: broken walls under the turf, and who knows what beneath them. Open a trench and dig it layer by layer; the same ruin always holds the same history.`;
+  $('digLink').href = R.digLink(state, t, backHere());
+  $('digNote').textContent = 'ArchaeoDig opens in a new tab, on ingmmo.com. What you find there is kept for this realm\'s museum (the Academy opens it in Wunderkammer).' + (onWavedash() ? ELSEWHERE : '');
+  $('dig').hidden = false;
+}
+function showMuseum() {
+  $('museumLink').href = R.museumLink(state, backHere());
+  $('museumNote').textContent = 'Wunderkammer opens in a new tab, on ingmmo.com, and offers the finds of this realm\'s excavations for its storeroom.' + (onWavedash() ? ELSEWHERE : '');
+  $('museum').hidden = false;
+}
+
 function tap(c) {
   if (!c) return;
   const t = R.tileAt(state, c.q, c.r);
@@ -758,6 +790,14 @@ function tap(c) {
   }
   if (t?.building === 'tavern') {
     showInn(t);
+    return;
+  }
+  if (t?.building === 'academy') {
+    showMuseum();
+    return;
+  }
+  if (t && (t.feature === 'ruins' || t.building === 'digsite' || t.base === 'water_wreck') && R.digOf(state, t)) {
+    showDig(t);
     return;
   }
   // Together, on a touch screen: who laid this tile (the mouse sees it by hovering).
@@ -789,7 +829,7 @@ canvas.addEventListener('wheel', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input,textarea')) return;
   const k = e.key.toLowerCase();
-  const sheets = ['help', 'menu', 'dungeon', 'inn', 'together', 'lobby', 'curtain'];
+  const sheets = ['help', 'menu', 'dungeon', 'inn', 'dig', 'museum', 'together', 'lobby', 'curtain'];
   if (k === 'l' && sheets.every((id) => $(id).hidden)) {
     toggleAchievements();
     e.preventDefault();
@@ -801,6 +841,8 @@ window.addEventListener('keydown', (e) => {
     $('menu').hidden = true;
     $('dungeon').hidden = true;
     $('inn').hidden = true;
+    $('dig').hidden = true;
+    $('museum').hidden = true;
     $('together').hidden = true;
     selected = null;
     refreshGhost();
@@ -891,7 +933,11 @@ $('bDungeonClose').onclick = () => { $('dungeon').hidden = true; };
 $('dungeonLink').onclick = () => { $('dungeon').hidden = true; };
 $('bInnClose').onclick = () => { $('inn').hidden = true; };
 $('innLink').onclick = () => { $('inn').hidden = true; };
-for (const id of ['help', 'menu', 'dungeon', 'inn', 'together']) {
+$('bDigClose').onclick = () => { $('dig').hidden = true; };
+$('digLink').onclick = () => { $('dig').hidden = true; unlockOnce('EXCAVATOR'); };
+$('bMuseumClose').onclick = () => { $('museum').hidden = true; };
+$('museumLink').onclick = () => { $('museum').hidden = true; unlockOnce('CURATOR'); };
+for (const id of ['help', 'menu', 'dungeon', 'inn', 'dig', 'museum', 'together']) {
   $(id).addEventListener('click', (e) => {
     if (e.target.id === id) $(id).hidden = true;
   });

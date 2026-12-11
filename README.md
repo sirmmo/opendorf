@@ -25,7 +25,7 @@ next start with a connection.
    how much renown it would earn, before you lay it.
 2. **Houses put their land to work.** A house next to a forest becomes a lumbermill, next to
    fields a windmill, by a river a watermill, under a mountain a mine, by the sea a
-   watchtower, below hills a **quarry** and by a marsh an **herb garden**. Each forest, field,
+   watchtower, below hills a **quarry**, by a marsh an **herb garden** and by pastures a **wool shed**. Each forest, field,
    river, hills and marsh feeds one workshop per three tiles, a sea one per four, and every
    mountain feeds its own mine.
 3. **Villages grow.** Village tiles that touch form a village. Three of them dig a well, then
@@ -38,13 +38,13 @@ next start with a connection.
      its houses (a watchtower stands by the sea, often across a road from the village).
    - **Churchyard.** Once a village has its church, the free meadow beside the village nearest
      the church is laid out as its churchyard (+5, one per village).
-4. **Hills, marsh and bridges.** Hills (about one tile in 25) are plain land, like forest or
-   mountain. Marsh (about one in 40) may only be laid where it touches water: a neighbour
+4. **Hills, marsh and bridges.** Hills (about one tile in 26) are plain land, like forest or
+   mountain. Marsh (about one in 42) may only be laid where it touches water: a neighbour
    carrying a river (fords and bridges too) or sea (open water or coast), or more marsh, so a
    marsh can spread inland from the water's edge. A marsh of
    six tiles draws a **Witch's hut** (+20, once per marsh), which stands on the marsh itself,
    on the marsh tile with the most marsh around it, so it never takes a house. A **bridge**
-   (rare: about one tile in 250) carries a road square across a straight river: the road runs
+   (rare: about one tile in 260) carries a road square across a straight river: the road runs
    from edge 1 to edge 5, a crossing the two fords (which cross at 60 degrees) cannot make.
 5. **The wild.** A big stretch of wild land with no village within two tiles may draw a camp:
    each forest tile laid in a forest of five or more gives it a one-in-three chance of a
@@ -59,17 +59,47 @@ next start with a connection.
    (`?seed=<realm seed>-<q>-<r>`). In the same way, click (or tap) a village's **tavern** to run it
    as an inn: it opens [OpenInn](https://ingmmo.com/openinn/play/?game=village-inn)'s village inn, The Wheatsheaf, with an inn
    seeded by the realm and the tile.
-7. **Ruins** of an older realm turn up now and then (about one tile in 29): broken arches,
+7. **Ruins** of an older realm turn up now and then (about one tile in 30): broken arches,
    columns, walls and statues. A house next to ruins becomes a **dig site** (10): the first
    ruin tile feeds one, then every two more feed another. A village with a dig site and a
    tavern or a market founds an **Archaeological Society** (15), and a village with a Society
    and a church opens an **Academy** (25). A royal charter may ask you to *uncover ruins
    across N tiles* (one or two more, anywhere in the realm).
-8. **Royal charters** set three goals at a time (a forest of 8, a road across 6 tiles, a
+   - **Excavate them.** Click (or tap) ruins, a dig site or a shipwreck: *Excavate in
+     ArchaeoDig ↗* opens [ArchaeoDig](https://ingmmo.com/archaeodig/) in a new tab, straight
+     into a dig of that site (`?from=opendorf&site=<kind>&seed=<realm seed>-<q>-<r>&name=…&realm=…&realmName=…&back=…`;
+     a dig site digs the ruins beside it). The same ruin always holds the same history. Its kind
+     comes from the ruins and what lies round them: beside a marsh a waterlogged **fen** site,
+     beside the sea an old **harbour**, beside a village or a road an old **hall** of a medieval
+     settlement (`village`), among woods a prehistoric **settlement**, else the ruins' own look
+     (columns and arches: a Roman **villa**; the corner of a hall: `village`); a wreck is a
+     **wreck** on the shore, dug at low tide.
+   - **The museum.** Click the **Academy**: *Open your museum in Wunderkammer ↗* opens
+     [Wunderkammer](https://ingmmo.com/wunderkammer/) (`?from=opendorf&realm=…&realmName=…&back=…`),
+     which offers the finds of this realm's digs for its storeroom, labelled with the realm's
+     name. ArchaeoDig keeps them for it (`opendorf.finds` in the browser's storage): the three
+     games share it on ingmmo.com. On Wavedash (another site) the links open the games on
+     ingmmo.com all the same, without the way back: come back to the tab.
+8. **Towns, flocks, harbours and the woods.**
+   - A village of nine is **walled** (+20, +4 tiles, after its market): a gatehouse on one of its houses,
+     and walls round the whole village, towers at their corners and a gate where a road runs
+     past. A village never loses its walls; tiles added later are walled with it.
+   - **Pastures** (about one tile in 42) are fenced meadows with a flock: +1 more for each
+     village or field beside them (and those for them), and like any land +2 for each pasture
+     beside them. A house beside them becomes a **Wool shed** (10): the first at two pastures,
+     then one more every three. A charter may ask for a flock across N pastures.
+   - A village of three beside a coast tile builds a **Harbour** (+15, one per village) on that
+     coast: a dock out over its water, and boats on the sea round it.
+   - The sea has **islands**, **reefs** and **shipwrecks** (each about one tile in 175, wrecks one
+     in 420): open sea in every way, and a wreck can be excavated (above).
+   - A mountain with four mountains round it is a **high peak**, bare and snowy.
+   - A **lumbermill** fells a forest tile beside it: stumps and logs, then saplings. Twelve
+     moves later the woods have grown back (+2) and the mill fells the next.
+9. **Royal charters** set three goals at a time (a forest of 8, a road across 6 tiles, a
    second windmill, a quarry…). While a camp stands, a charter may ask you to clear it.
-9. **Tiles run out.** You start with 40. Every building and every charter brings more. When
+10. **Tiles run out.** You start with 40. Every building and every charter brings more. When
    the last tile is laid, the realm is complete.
-10. **Play together**, two to four of you, on one device or online: build one *shared realm*,
+11. **Play together**, two to four of you, on one device or online: build one *shared realm*,
     or play *rival lords* on one map. See [Playing together](#playing-together).
 
 Renown per tile: +1 for each neighbour, +2 for each neighbour with the same land, +2 for each
@@ -157,15 +187,15 @@ FeatureCollection. Each feature has a `layer` property:
 | `layer` | Geometry | What |
 | --- | --- | --- |
 | `realm` | (Multi)Polygon | Outline of the whole realm |
-| `area` | (Multi)Polygon | Each forest, farmland, village, mountain range, ruins, hills, wetland (marsh) and sea, merged (`kind`, `tiles`) |
+| `area` | (Multi)Polygon | Each forest, farmland, village, mountain range, ruins, hills, wetland (marsh), pasture and sea, merged (`kind`, `tiles`) |
 | `road`, `waterway` | MultiLineString | Each road and river network |
-| `building` | Point | Workshops, town buildings, the witch's hut, churchyards and houses (`building`, `name`); a tavern carries its OpenInn `url` |
-| `site` | Point | Camps and the dungeon mouth (`site`: `bandit_camp`, `wolf_den` or `dungeon`; `name`; the dungeon's OpenDelve `url`) |
+| `building` | Point | Workshops, town buildings, the witch's hut, churchyards, harbours and houses (`building`, `name`); a tavern carries its OpenInn `url`, an Academy its Wunderkammer `url`, a dig site its ArchaeoDig `url` |
+| `site` | Point | Camps, the dungeon mouth, ruins and wrecks (`site`: `bandit_camp`, `wolf_den`, `dungeon`, `ruins` or `wreck`; `name`; the dungeon's OpenDelve `url`, an excavation's ArchaeoDig `url`) |
 | `tile` | Polygon | Every tile: `q`, `r`, `base`, `model`, `rotation`, `edges`, `feature`, `building`, `camp`, `dungeon`, `order`; played together, `laid_by` (a player's name) |
 
 Building ids: `lumbermill`, `windmill`, `watermill`, `mine`, `watchtower`, `quarry`, `herbgarden`,
 `digsite`, `well`, `tavern`, `market`, `church`, `castle`, `blacksmith`, `barracks`, `archery`,
-`society`, `academy`, `witchhut`, `churchyard` (and `houses` for a village tile with none).
+`society`, `academy`, `woolshed`, `witchhut`, `churchyard`, `walls`, `harbour` (and `houses` for a village tile with none).
 
 The realm's centre tile sits at longitude/latitude 0, 0 and a tile is 100 m across. To put it
 somewhere else, open the game with `?origin=lon,lat` (for example `?origin=11.3426,44.4949`).
@@ -275,6 +305,11 @@ stay walls.
   [Kenney](https://kenney.nl), CC0 (`models/nature/License.txt`), recoloured to KayKit's palette.
 - The churchyard: [Graveyard Kit](https://kenney.nl/assets/graveyard-kit) by Kenney, CC0
   (`models/graveyard/License.txt`).
+- Town walls, fences, bare peaks, felled trees and logs: the KayKit Medieval Hexagon Pack, as above.
+- The flocks, islands and reefs: [Hexagon Kit](https://kenney.nl/assets/hexagon-kit) by Kenney, CC0
+  (`models/hexkit/License.txt`), stripped of their ground and their colours moved onto KayKit's.
+- Boats, the dock, crates, barrels and the wreck: [Pirate Kit](https://kenney.nl/assets/pirate-kit)
+  by Kenney, CC0 (`models/pirate/License.txt`), their colours moved onto KayKit's.
 - Ruins, the dig site, the Archaeological Society and the Academy:
   [Ultimate Modular Ruins Pack](https://quaternius.com/packs/ultimatemodularruins.html) by
   [Quaternius](https://quaternius.com), CC0 (`models/ruins/License.txt`), converted to GLB.

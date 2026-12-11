@@ -32,7 +32,11 @@
     { "id": "SEASONED_RULER", "title": "Seasoned Ruler", "description": "Complete 10 realms.",
       "stat": "realms_completed", "threshold": 10 },
     { "id": "RIVER_MOUTH", "title": "River Mouth", "description": "Let a river flow into the sea.", "secret": true },
-    { "id": "CARTOGRAPHER", "title": "Cartographer", "description": "Download a map of your realm.", "secret": true }
+    { "id": "CARTOGRAPHER", "title": "Cartographer", "description": "Download a map of your realm.", "secret": true },
+    { "id": "WALLED_TOWN", "title": "Walled Town", "description": "Raise walls round a village of nine." },
+    { "id": "SAFE_HARBOUR", "title": "Safe Harbour", "description": "Build a harbour on a coast beside a village." },
+    { "id": "EXCAVATOR", "title": "Excavator", "description": "Open an excavation of your realm's ruins (or a wreck) in ArchaeoDig.", "secret": true },
+    { "id": "CURATOR", "title": "Curator", "description": "Open your Academy's museum in Wunderkammer.", "secret": true }
   ],
   "platforms": {
     "wavedash": { "game_id": "j97dha4t7tn1hf1sqpsnwtcgm58jxnnp" },

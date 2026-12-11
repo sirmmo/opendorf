@@ -6,7 +6,7 @@
 // `metersPerUnit` metres (default 50, so a tile is 100 m across).
 
 import { BASES, BUILDINGS, CAMPS } from './tiles.js';
-import { DIRS, dungeonLink, innLink, edgeAt, groups, key } from './rules.js';
+import { DIRS, dungeonLink, innLink, digLink, digOf, museumLink, edgeAt, groups, key } from './rules.js';
 import { projector, dissolve, polygonGeometry, feature } from './geo.js';
 
 const SQ3 = Math.sqrt(3);
@@ -42,7 +42,7 @@ export function toGeoJSON(state, { origin = [0, 0], metersPerUnit = 50 } = {}) {
 
   const areas = [
     ['forest', 'forest'], ['field', 'farmland'], ['village', 'village'], ['mountain', 'mountain'], ['ruins', 'ruins'],
-    ['hills', 'hills'], ['marsh', 'wetland'], ['sea', 'sea'],
+    ['hills', 'hills'], ['marsh', 'wetland'], ['sea', 'sea'], ['pasture', 'pasture'],
   ];
   for (const [kind, name] of areas) {
     for (const g of groups(state, kind)) {
@@ -67,6 +67,8 @@ export function toGeoJSON(state, { origin = [0, 0], metersPerUnit = 50 } = {}) {
       features.push(feature({ type: 'Point', coordinates: project(center(t)) }, {
         layer: 'building', building: t.building, name: BUILDINGS[t.building].name, q: t.q, r: t.r,
         ...(t.building === 'tavern' ? { url: innLink(state, t) } : {}),
+        ...(t.building === 'academy' ? { url: museumLink(state) } : {}),
+        ...(t.building === 'digsite' && digLink(state, t) ? { url: digLink(state, t) } : {}),
       }));
     } else if (t.feature === 'village') {
       features.push(feature({ type: 'Point', coordinates: project(center(t)) }, { layer: 'building', building: 'houses', name: 'Houses', q: t.q, r: t.r }));
@@ -75,6 +77,12 @@ export function toGeoJSON(state, { origin = [0, 0], metersPerUnit = 50 } = {}) {
     if (t.camp) {
       features.push(feature({ type: 'Point', coordinates: project(center(t)) }, {
         layer: 'site', site: t.camp === 'bandits' ? 'bandit_camp' : 'wolf_den', name: CAMPS[t.camp].name, q: t.q, r: t.r,
+      }));
+    }
+    // What can be excavated: ruins and wrecks (a dig site's link is on the building).
+    if ((t.feature === 'ruins' || t.base === 'water_wreck') && digLink(state, t)) {
+      features.push(feature({ type: 'Point', coordinates: project(center(t)) }, {
+        layer: 'site', site: t.base === 'water_wreck' ? 'wreck' : 'ruins', name: digOf(state, t).name, url: digLink(state, t), q: t.q, r: t.r,
       }));
     }
     if (t.dungeon) {
