@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
-import { BANNERS, BASES, BUILDINGS } from './tiles.js';
+import { BANNERS, BASES, BUILDINGS, PEAK, REGROW, RUIN_LAYOUT_COUNT, ruinLayout } from './tiles.js';
 import { edgeAt, fits, groups, key, neighbours, tileAt } from './rules.js';
 import { BOTTOM, SEA, edgeProfile, riverShade, seaGeometry, seaHeight, seaSides } from './shore.js';
 
@@ -239,8 +239,20 @@ const MODELS = [
     'Gold_Bars_Stack_Large',
     'hills_A', 'hills_B', 'hills_C', 'hills_A_trees', 'hills_B_trees', 'hills_C_trees',
     'building_bridge_A', 'building_bridge_B', 'resource_stone', 'rock_single_B', 'rock_single_D', 'bucket_water',
+    // Town walls, pastures, high peaks and clearings.
+    'wall_straight', 'wall_straight_gate', 'building_tower_base_blue', 'fence_wood_straight', 'fence_wood_straight_gate',
+    'mountain_A', 'mountain_B', 'mountain_C', 'trees_A_cut', 'trees_B_cut', 'tree_single_A_cut', 'tree_single_B_cut',
+    'resource_lumber', 'pallet', 'crate_long_A',
   ]),
 ];
+
+// Kenney's Hexagon Kit and Pirate Kit (CC0; GLB with each kit's Textures/colormap.png, so each keeps
+// its own folder): the flock of a pasture, an island and a reef, and the boats, the dock and the
+// wreck. Their colours are moved onto KayKit's palette when they load (see kenneyPalette), and
+// the Hexagon Kit's pieces, which are whole tiles, lose their ground (`clip`).
+const HEXKIT = { 'building-sheep': { ground: 0.2, rim: 0.4 }, 'water-island': { ground: 0.1 }, 'water-rocks': { ground: 0.1 } };
+const PIRATE = ['boat-row-small', 'ship-small', 'ship-wreck', 'structure-platform-dock-small', 'crate', 'barrel'];
+MODELS.push(...Object.keys(HEXKIT).map((n) => 'hexkit/' + n), ...PIRATE.map((n) => 'pirate/' + n));
 
 // What piles up beside a building, from the KayKit Resource Bits pack: a small, medium or large
 // stack as the land that feeds it (or the village it serves) grows. `from` is the group that sets
@@ -287,6 +299,121 @@ function restyleNature(root) {
     };
     o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
   });
+}
+
+// The Hexagon Kit's pieces are whole tiles: keep what stands on them (the flock, the island, the
+// rocks) and drop the ground (every triangle at or under its top) and, for the flock, its own fence
+// round the rim (OpenDorf draws fences where a pasture meets other land).
+function clipGround(root, { ground, rim = Infinity }) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const pos = g.attributes.position.array;
+    const keep = [];
+    for (let i = 0; i < pos.length / 3; i += 3) {
+      const ys = [pos[3 * i + 1], pos[3 * i + 4], pos[3 * i + 7]];
+      const cx = (pos[3 * i] + pos[3 * i + 3] + pos[3 * i + 6]) / 3;
+      const cz = (pos[3 * i + 2] + pos[3 * i + 5] + pos[3 * i + 8]) / 3;
+      if (Math.max(...ys) <= ground + 1e-3 || Math.hypot(cx, cz) > rim) continue;
+      keep.push(i, i + 1, i + 2);
+    }
+    const out = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(g.attributes)) {
+      const n = a.itemSize;
+      const arr = new Float32Array(keep.length * n);
+      keep.forEach((v, j) => { for (let c = 0; c < n; c++) arr[j * n + c] = a.array[v * n + c]; });
+      out.setAttribute(k, new THREE.BufferAttribute(arr, n));
+    }
+    o.geometry = out;
+  });
+}
+
+// Kenney's colours are brighter than KayKit's: orange and peach wood, teal grass, lilac stone. The
+// two kits share one palette of swatches, so each kit's colour map is redrawn with those swatches
+// moved onto the colours KayKit's own models use (sampled from its barrels, crates, fences and
+// logs, its grass and its stone); the rest (black, white, the sea's blues) stay as they are.
+const KENNEY_SWATCHES = [
+  [[255, 126, 68], [161, 96, 72]], // orange wood -> KayKit's wood
+  [[176, 96, 65], [136, 72, 54]], // dark wood -> its dark wood
+  [[242, 191, 153], [224, 185, 137]], // peach (planks, sand) -> its sand
+  [[255, 192, 68], [222, 170, 90]], // yellow -> straw
+  [[82, 211, 179], [148, 189, 86]], // teal grass -> its grass
+  [[97, 203, 139], [140, 178, 80]], // green -> its grass, a shade darker
+  [[168, 120, 232], [135, 145, 151]], // lilac stone -> its stone
+  [[134, 139, 161], [116, 125, 130]], // blue-grey stone -> its darker stone
+  [[243, 120, 240], [190, 124, 89]], // pink (cloth, trim) -> light wood
+  [[207, 83, 79], [180, 72, 58]], // red -> a duller red
+  [[222, 67, 62], [180, 72, 58]],
+];
+function kenneyPalette(templates) {
+  if (typeof document === 'undefined') return;
+  const swap = (r, g, b) => {
+    for (const [from, to] of KENNEY_SWATCHES) {
+      if (Math.abs(r - from[0]) + Math.abs(g - from[1]) + Math.abs(b - from[2]) <= 24) return to;
+    }
+    return null;
+  };
+  for (const kit of ['hexkit/', 'pirate/']) {
+    let made = null;
+    for (const [name, root] of Object.entries(templates)) {
+      if (!name.startsWith(kit)) continue;
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        const fix = (m) => {
+          if (!m.map?.image) return m;
+          if (!made) {
+            const c = document.createElement('canvas');
+            c.width = m.map.image.width;
+            c.height = m.map.image.height;
+            const x = c.getContext('2d');
+            x.drawImage(m.map.image, 0, 0);
+            const d = x.getImageData(0, 0, c.width, c.height);
+            for (let i = 0; i < d.data.length; i += 4) {
+              const to = swap(d.data[i], d.data[i + 1], d.data[i + 2]);
+              if (to) [d.data[i], d.data[i + 1], d.data[i + 2]] = to;
+            }
+            x.putImageData(d, 0, 0);
+            made = new THREE.CanvasTexture(c);
+            made.flipY = m.map.flipY;
+            made.colorSpace = m.map.colorSpace;
+            made.magFilter = THREE.NearestFilter;
+          }
+          const out = m.clone();
+          out.map = made;
+          out.roughness = 0.9;
+          out.metalness = 0;
+          return out;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(fix) : fix(o.material);
+      });
+    }
+  }
+}
+
+// Snow on a mountain: the faces near the top that look up take the palette's off-white.
+const SNOW_UV = [0.13, 0.04];
+function snowy(template) {
+  const root = template.clone(true);
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.computeBoundingBox();
+    const top = g.boundingBox.max.y;
+    const pos = g.attributes.position.array;
+    const nor = g.attributes.normal.array;
+    const uv = g.attributes.uv.array;
+    for (let i = 0; i < pos.length / 3; i += 3) {
+      const high = Math.min(pos[3 * i + 1], pos[3 * i + 4], pos[3 * i + 7]) > top * 0.62;
+      const up = nor[3 * i + 1] + nor[3 * i + 4] + nor[3 * i + 7] > 1.2;
+      if (!high || !up) continue;
+      for (let j = i; j < i + 3; j++) {
+        uv[2 * j] = SNOW_UV[0];
+        uv[2 * j + 1] = SNOW_UV[1];
+      }
+    }
+    o.geometry = g;
+  });
+  return root;
 }
 
 // ---------- ruins ----------
@@ -488,7 +615,8 @@ const ruin = (name, x, z, ry = 0, more = {}) => ({ m: 'ruins/' + name, x, z, ry,
 // A column lying on its side: its axis turned from y onto -x, then the whole turned by ry.
 const fallen = (name, x, z, ry, radius) => ruin(name, x, z, ry, { rz: Math.PI / 2, y: radius * RUIN });
 
-// The small ruins in the middle of a ruins tile, one of a few layouts.
+// The small ruins in the middle of a ruins tile, one of a few layouts (as many as
+// RUIN_LAYOUT_COUNT, in the order ruinLayout numbers them).
 const RUIN_LAYOUTS = [
   // A broken arch over a stretch of floor, a column stump, a fallen drum, bricks and a pot.
   () => [
@@ -521,6 +649,7 @@ const RUIN_LAYOUTS = [
     ruin('Candles_1', 0.16, 0.18, 0.3), ruin('Pot1_Broken', -0.4, 0.32, 2), ruin('Bricks', 0.46, 0.36, 0.7),
   ],
 ];
+if (RUIN_LAYOUTS.length !== RUIN_LAYOUT_COUNT) throw new Error('ruin layouts and RUIN_LAYOUT_COUNT differ');
 
 // Turn a list of placements by `a` about the tile centre (positions and facings alike).
 function turned(list, a) {
@@ -531,6 +660,12 @@ function turned(list, a) {
 
 // The buildings the ruins draw, laid out facing +z (turned to face their neighbour later).
 const COMPOSED = {
+  // The gatehouse of a walled town: a tower on its base (KayKit's two pieces, stacked).
+  walls: () => [
+    { m: 'building_tower_base_blue', x: 0, z: 0, s: 0.42 },
+    { m: 'building_tower_B_blue', x: 0, z: 0, s: 0.42 },
+    { m: 'barrel', x: 0.42, z: 0.32 }, { m: 'crate_A_big', x: -0.45, z: 0.3, ry: 0.5 },
+  ],
   // A dig site: a pit of turned earth with a mosaic coming to light, a tent, a cart, tools.
   digsite: () => [
     { m: 'pit', x: 0.02, z: 0.22 },
@@ -590,6 +725,14 @@ const COMPOSED = {
     });
     return out;
   },
+  // A wool shed: a house with its door to the pastures, fleeces in bales, a cart and a pen.
+  woolshed: () => [
+    { m: 'building_home_B_blue', x: -0.3, z: -0.3, ry: 0 },
+    { m: 'Textiles_Stack_Small', x: 0.3, z: 0.25, ry: 0.4, s: PILE_SCALE },
+    { m: 'sack', x: 0.42, z: -0.2, ry: 0.9 }, { m: 'sack', x: 0.52, z: -0.05, ry: 2.1 },
+    { m: 'wheelbarrow', x: -0.5, z: 0.32, ry: 2.2 },
+    { m: 'fence_wood_straight', x: 0.75, z: 0.15, ry: 0, s: [0.6, 0.5, 0.35] },
+  ],
   // The witch's hut, on the marsh itself, a cauldron and a lantern by the door.
   witchhut: (R) => [
     ...marshBits(R, true),
@@ -748,6 +891,8 @@ function facing(state, tile) {
     digsite: (o) => o.feature === 'ruins',
     quarry: (o) => o.feature === 'hills',
     herbgarden: (o) => o.feature === 'marsh',
+    woolshed: (o) => o.feature === 'pasture',
+    harbour: (o) => BASES[o.base].open,
     witchhut: (o) => o.feature !== 'marsh',
     churchyard: (o) => o.building === 'church' || o.feature === 'village',
   }[tile.building];
@@ -802,6 +947,10 @@ function decorate(tile, info) {
       const a = -ry + Math.PI / 2;
       return { x: Math.cos(a) * d + Math.cos(a + Math.PI / 2) * side, z: Math.sin(a) * d + Math.sin(a + Math.PI / 2) * side };
     };
+    if (b === 'harbour') {
+      out.push(...harbour(tile, R));
+      return out;
+    }
     if (COMPOSED[b]) {
       if (b === 'witchhut') out.push({ m: 'bog', x: 0, z: 0 });
       out.push(...turned(COMPOSED[b](R), ry));
@@ -846,7 +995,19 @@ function decorate(tile, info) {
     case 'forest': {
       const size = info.forest || 1;
       const cls = size >= 5 ? 'large' : size >= 2 ? 'medium' : 'small';
-      out.push({ m: `trees_${R() < 0.5 ? 'A' : 'B'}_${cls}`, x: 0, z: 0, ry: rot60() });
+      const ab = R() < 0.5 ? 'A' : 'B';
+      const turn = rot60();
+      if (info.cut === 1) {
+        // Felled by the lumbermill: stumps, and the logs stacked to be carted off.
+        out.push({ m: `trees_${ab}_cut`, x: 0, z: 0, ry: turn });
+        out.push({ m: 'resource_lumber', x: 0.3, z: -0.35, ry: turn + 0.4 }, { m: 'pallet', x: -0.4, z: 0.3, ry: turn });
+      } else if (info.cut === 2) {
+        // Growing back: saplings among the stumps.
+        out.push({ m: `trees_${ab}_small`, x: 0, z: 0, ry: turn, s: 0.7 });
+        out.push({ m: 'tree_single_A_cut', x: 0.5, z: 0.3, ry: turn }, { m: 'tree_single_B_cut', x: -0.45, z: -0.4, ry: turn });
+      } else {
+        out.push({ m: `trees_${ab}_${cls}`, x: 0, z: 0, ry: turn });
+      }
       break;
     }
     case 'field':
@@ -871,12 +1032,23 @@ function decorate(tile, info) {
       break;
     }
     case 'mountain': {
-      const m = ['mountain_A_grass', 'mountain_B_grass', 'mountain_C_grass', 'mountain_A_grass_trees', 'mountain_C_grass_trees'];
-      out.push({ m: m[Math.floor(R() * m.length)], x: 0, z: 0, ry: rot60() });
+      // A high peak (with mountains all round) rises bare above the grass and the trees.
+      const m = info.peak ? ['mountain_A_snow', 'mountain_B_snow', 'mountain_C_snow', 'mountain_B_snow', 'mountain_C_snow']
+        : ['mountain_A_grass', 'mountain_B_grass', 'mountain_C_grass', 'mountain_A_grass_trees', 'mountain_C_grass_trees'];
+      out.push({ m: m[Math.floor(R() * m.length)], x: 0, z: 0, ry: rot60(), ...(info.peak ? { s: [1, 1.1, 1] } : {}) });
+      break;
+    }
+    case 'pasture': {
+      // A flock grazing (Kenney's, without its own fence: OpenDorf's fences run round the rim).
+      out.push({ m: 'hexkit/building-sheep', x: 0, z: 0, y: -0.4, s: 2, ry: rot60() });
+      if (R() < 0.5) out.push({ m: 'tree_single_A', x: Math.cos(rot60() + 0.5) * 0.6, z: Math.sin(rot60() + 0.5) * 0.6, ry: R() * TAU });
       break;
     }
     case 'ruins': {
-      const layout = RUIN_LAYOUTS[Math.floor(R() * RUIN_LAYOUTS.length)]();
+      // The tile's first draw picks the layout; the rules read the same one (ruinLayout), to tell
+      // a Roman villa's columns from a medieval hall's corner when the ruins are excavated.
+      R();
+      const layout = RUIN_LAYOUTS[ruinLayout(tile.v)]();
       out.push(...turned(layout, rot60() + (R() - 0.5) * 0.4));
       // A rock or a small tree or two at the rim, kept low so the ruins stay in view.
       const rim = ['rock_single_A', 'rock_single_C', 'rock_single_E', 'tree_single_A', 'tree_single_B'];
@@ -899,6 +1071,20 @@ function decorate(tile, info) {
       break;
   }
 
+  // What rises out of the sea: an island, a reef, a wreck (lying over at low tide).
+  if (tile.base === 'water_island') {
+    out.push({ m: 'hexkit/water-island', x: 0, z: 0, y: -0.35, s: 1.5, ry: rot60() });
+    out.push({ m: R() < 0.5 ? 'tree_single_A' : 'tree_single_B', x: 0.12, z: -0.1, y: 0.02, ry: R() * TAU }, { m: 'rock_single_C', x: -0.25, z: 0.2, y: -0.06, ry: R() * TAU, s: 0.8 });
+  }
+  if (tile.base === 'water_rocks') out.push({ m: 'hexkit/water-rocks', x: 0, z: 0, y: -0.4, s: 2, ry: rot60() });
+  if (tile.base === 'water_wreck') out.push({ m: 'pirate/ship-wreck', x: 0.05, z: 0, y: -0.32, s: 0.1, ry: R() * TAU, rz: 0.18 });
+  // Boats out from a harbour.
+  if (info.boat) {
+    const a = R() * TAU;
+    const big = R() < 0.35;
+    out.push(big ? { m: 'pirate/ship-small', x: Math.cos(a) * 0.3, z: Math.sin(a) * 0.3, y: -0.22, s: 0.075, ry: R() * TAU }
+      : { m: 'pirate/boat-row-small', x: Math.cos(a) * 0.35, z: Math.sin(a) * 0.35, y: -0.22, s: 0.16, ry: R() * TAU });
+  }
   if (tile.base === 'water') {
     scatter(['waterlily_A', 'waterlily_B', 'waterplant_A', 'waterplant_B'], 2 + Math.floor(R() * 3), 0.75);
     // Not on the sand where the sea meets land.
@@ -915,7 +1101,7 @@ function decorate(tile, info) {
   if (tile.base === 'bridge') out.push({ m: tile.v % 2 ? 'building_bridge_B' : 'building_bridge_A', x: 0.5, z: 0, ry: -Math.PI / 6, s: 0.9 });
 
   // Small trees and rocks in the dry corners of road, river and coast tiles.
-  if (tile.base !== 'grass' && tile.base !== 'water') {
+  if (tile.base !== 'grass' && !BASES[tile.base].open) {
     const e = BASES[tile.base].edges;
     for (let c = 0; c < 6; c++) {
       if (e[c] !== 'L' || e[(c + 1) % 6] !== 'L' || R() > 0.45) continue;
@@ -923,6 +1109,61 @@ function decorate(tile, info) {
       const d = 0.72 + R() * 0.1;
       const m = ['tree_single_A', 'tree_single_B', 'rock_single_C', 'rock_single_A', 'tree_single_B'][Math.floor(R() * 5)];
       out.push({ m, x: Math.cos(a) * d, z: Math.sin(a) * d, ry: R() * TAU });
+    }
+  }
+  return out;
+}
+
+// A harbour on a coast tile: a dock out over its water (the middle of its sea sides), a rowing
+// boat tied up beside it, crates and a barrel on the quay.
+function harbour(tile, R) {
+  let cx = 0;
+  let cz = 0;
+  [...BASES[tile.base].edges].forEach((e, j) => {
+    if (e !== 'S') return;
+    cx += Math.cos(j * STEP);
+    cz += Math.sin(j * STEP);
+  });
+  const a = Math.atan2(cz, cx);
+  const at = (d, side = 0) => ({ x: Math.cos(a) * d - Math.sin(a) * side, z: Math.sin(a) * d + Math.cos(a) * side });
+  const ry = Math.PI / 2 - a;
+  return [
+    { m: 'pirate/structure-platform-dock-small', ...at(0.55), y: -0.2, ry, s: 0.24 },
+    { m: 'pirate/boat-row-small', ...at(0.62, 0.38), y: -0.22, ry: ry + 0.2, s: 0.15 },
+    { m: 'pirate/crate', ...at(0.05, -0.25), ry: R() * TAU, s: 0.12 },
+    { m: 'pirate/barrel', ...at(0.0, 0.2), ry: R() * TAU, s: 0.12 },
+    { m: 'crate_long_A', ...at(-0.25, 0), ry: ry + 1.2 },
+  ];
+}
+
+// What runs along a tile's edges, in its own frame (`local`: a bit per local edge):
+// - a pasture's fence, on every side but those it shares with another pasture, with a gate on the
+//   first side that faces a village or a road;
+// - a walled town's walls, on every side of the village that faces out, a gate where a road
+//   runs past, and a tower at the end of each stretch of wall (each corner of the ring has one).
+function edgeworks(tile, info) {
+  const out = [];
+  const onEdge = (j, d) => ({ x: Math.cos(j * STEP) * d, z: Math.sin(j * STEP) * d });
+  if (tile.feature === 'pasture') {
+    const open = info.pastureOpen ?? 63;
+    const gate = info.pastureGate ?? -1;
+    for (let j = 0; j < 6; j++) {
+      if (!(open & (1 << j))) continue;
+      // KayKit's fence runs along edge 3 (x -1): turn it onto edge j.
+      // Kept low (a sheep fence, not a palisade).
+      out.push({ m: j === gate ? 'fence_wood_straight_gate' : 'fence_wood_straight', x: 0, z: 0, ry: Math.PI - j * STEP, s: [1, 0.55, 1] });
+      if (j === gate) out.push({ m: 'fence_wood_straight', x: 0, z: 0, ry: Math.PI - j * STEP, s: [1, 0.55, 0.42] });
+    }
+  }
+  if (info.walls) {
+    const { outer, gates } = info.walls;
+    for (let j = 0; j < 6; j++) {
+      if (!(outer & (1 << j))) continue;
+      // KayKit's wall runs along x through the middle of a tile: shortened to one edge, lowered,
+      // and laid just inside it.
+      out.push({ m: gates & (1 << j) ? 'wall_straight_gate' : 'wall_straight', ...onEdge(j, 0.9), ry: -(j * STEP + Math.PI / 2), s: [0.56, 0.42, 0.32] });
+      const c = j * STEP + STEP / 2;
+      out.push({ m: 'building_tower_base_blue', x: Math.cos(c) * 1.0, z: Math.sin(c) * 1.0, ry: c, s: 0.3 });
     }
   }
   return out;
@@ -1054,6 +1295,7 @@ export class View {
         const glb = name.includes('/'); // the Quaternius and Kenney kits come as GLB, each in its folder
         const gltf = await loader.loadAsync(`models/${name}.${glb ? 'glb' : 'gltf'}`);
         if (ruins) restyleRuin(gltf.scene);
+        if (name.startsWith('hexkit/')) clipGround(gltf.scene, HEXKIT[name.slice(7)]);
         if (name.startsWith('nature/')) restyleNature(gltf.scene);
         gltf.scene.traverse((o) => {
           if (o.isMesh) {
@@ -1065,6 +1307,9 @@ export class View {
         onProgress?.(++done / MODELS.length);
       }),
     );
+    kenneyPalette(this.templates);
+    // High peaks: KayKit's bare mountains with snow on their tops.
+    for (const m of ['mountain_A', 'mountain_B', 'mountain_C']) this.templates[m + '_snow'] = snowy(this.templates[m]);
     for (const [name, make] of Object.entries(SHAPES)) {
       const g = make();
       g.traverse((o) => {
@@ -1102,7 +1347,7 @@ export class View {
     if (!b) return;
     this.hint = new THREE.Mesh(rimGeo, rimMaterial(b.hex, 0.95));
     this.hint.position.copy(hexToWorld(tile.q, tile.r));
-    this.hint.position.y = tile.base === 'water' ? -0.18 : 0.02;
+    this.hint.position.y = BASES[tile.base].open ? -0.18 : 0.02;
     this.hint.renderOrder = 3;
     this.scene.add(this.hint);
   }
@@ -1180,7 +1425,7 @@ export class View {
     // A camp sits in its own group, so that when it is cleared it can be seen off on its own.
     const camp = new THREE.Group();
     const banner = info.banner;
-    for (const d of decorate(tile, info)) {
+    for (const d of [...decorate(tile, info), ...edgeworks(tile, info)]) {
       const m = this.model(d.m, banner && TEAM.test(d.m) ? banner.uv : 0);
       m.position.set(d.x, d.y || 0, d.z);
       m.rotation.set(d.rx || 0, d.ry || 0, d.rz || 0);
@@ -1205,12 +1450,12 @@ export class View {
       // The layer's flag in a fixed corner of the world (so undo the tile's turn), and a rim.
       const a = tile.rot * STEP;
       const flag = this.model('flag_blue', banner.uv);
-      flag.position.set(FLAG_AT.x * Math.cos(a) + FLAG_AT.z * Math.sin(a), tile.base === 'water' ? -0.2 : 0, -FLAG_AT.x * Math.sin(a) + FLAG_AT.z * Math.cos(a));
+      flag.position.set(FLAG_AT.x * Math.cos(a) + FLAG_AT.z * Math.sin(a), BASES[tile.base].open ? -0.2 : 0, -FLAG_AT.x * Math.sin(a) + FLAG_AT.z * Math.cos(a));
       flag.rotation.y = a + 0.5;
       flag.scale.setScalar(2);
       top.add(flag);
       const rim = new THREE.Mesh(rimGeo, rimMaterial(banner.hex));
-      rim.position.y = tile.base === 'water' ? -0.185 : 0.015;
+      rim.position.y = BASES[tile.base].open ? -0.185 : 0.015;
       rim.renderOrder = 1;
       g.add(rim);
     }
@@ -1231,6 +1476,18 @@ export class View {
       for (const grp of groups(state, kind)) for (const k of grp) sizes[kind].set(k, grp.length);
     }
     const forest = sizes.forest;
+    // Walled towns: every tile of a village that has its walls.
+    const walled = new Set();
+    for (const grp of groups(state, 'village')) {
+      if (grp.some((k) => state.tiles[k].building === 'walls')) for (const k of grp) walled.add(k);
+    }
+    // Harbours, for the boats on the sea round them.
+    const harbours = Object.values(state.tiles).filter((t) => t.building === 'harbour');
+    const toLocal = (mask, rot) => {
+      let m = 0;
+      for (let j = 0; j < 6; j++) if (mask & (1 << ((j + rot) % 6))) m |= 1 << j;
+      return m;
+    };
     const seen = new Set();
     for (const [k, t] of Object.entries(state.tiles)) {
       seen.add(k);
@@ -1243,7 +1500,34 @@ export class View {
         for (const n of neighbours(t.q, t.r)) if (tileAt(state, n.q, n.r)?.feature === 'field') info.fields |= 1 << n.k;
       }
       const fClass = t.feature === 'forest' ? (info.forest >= 5 ? 3 : info.forest >= 2 ? 2 : 1) : 0;
-      const vis = [t.base, t.rot, t.feature, t.building, fClass, info.facing, info.fields, info.pile, t.camp, t.dungeon, info.mouth, info.banner?.uv].join('|');
+      // A road beside world edge j (roads never run into a village or a pasture, so a gate opens
+      // where one runs past).
+      const roadIn = (j) => !!near[j] && BASES[near[j].base].edges.includes('R');
+      if (t.feature === 'pasture') {
+        let open = 0;
+        let gate = -1;
+        for (let j = 0; j < 6; j++) {
+          if (near[j]?.feature !== 'pasture') open |= 1 << j;
+          if (gate < 0 && (near[j]?.feature === 'village' || roadIn(j))) gate = j;
+        }
+        info.pastureOpen = toLocal(open, t.rot);
+        info.pastureGate = gate < 0 ? -1 : (gate - t.rot + 6) % 6;
+      }
+      if (walled.has(k)) {
+        let outer = 0;
+        let gates = 0;
+        for (let j = 0; j < 6; j++) {
+          if (near[j]?.feature === 'village') continue;
+          outer |= 1 << j;
+          if (roadIn(j)) gates |= 1 << j;
+        }
+        info.walls = { outer: toLocal(outer, t.rot), gates: toLocal(gates, t.rot) };
+      }
+      if (t.base === 'water' && t.v % 3 && harbours.some((h) => Math.max(Math.abs(h.q - t.q), Math.abs(h.r - t.r), Math.abs(h.q + h.r - t.q - t.r)) <= 2)) info.boat = true;
+      if (t.feature === 'mountain') info.peak = near.filter((o) => o?.feature === 'mountain').length >= PEAK;
+      if (t.cut !== undefined) info.cut = state.turn - t.cut < REGROW / 2 ? 1 : 2;
+      const vis = [t.base, t.rot, t.feature, t.building, fClass, info.facing, info.fields, info.pile, t.camp, t.dungeon, info.mouth, info.banner?.uv,
+        info.pastureOpen, info.pastureGate, info.walls && `${info.walls.outer}/${info.walls.gates}`, info.boat, info.peak, info.cut].join('|');
       const slab = this.slabKey(t, info);
       const cur = this.views.get(k);
       if (cur && cur.vis === vis) {
