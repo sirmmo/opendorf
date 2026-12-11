@@ -7,8 +7,10 @@
 // meets only water, the open sea takes land and rivers, a marsh may lie beside a marsh): since a
 // draw throws back a tile with nowhere to go, and the players pick from the legal spots, three of
 // its five games now deal or play otherwise. tests/fixtures/solo-games.json holds the same games
-// recorded with the shore rules. The save in the old file is still played on from where it was
-// saved, to the same end.
+// recorded with the shore rules, and recorded again when new tiles came into the bag (pastures,
+// islands, reefs and wrecks) and new buildings into the realm (town walls, harbours, the woods
+// felled and grown back): a new bag deals every seed otherwise. The save in the old file is
+// still played on from where it was saved, to the end recorded with it there.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -40,10 +42,13 @@ for (const g of recorded.games) {
 }
 
 test('a solo save from before goes on to the same end', () => {
+  // It was saved before playing together came in; it loads and plays on to its end, the end the
+  // rules as they are now give it (recorded in solo-games.json).
   const s = structuredClone(before.save.state);
   playSolo(s, players[before.save.player]);
-  assert.equal(s.score, before.save.score);
-  assert.equal(hashJSON(s), before.save.final);
+  assert.ok(s.over);
+  assert.equal(s.score, recorded.save.score);
+  assert.equal(hashJSON(s), recorded.save.final);
 });
 
 // The tray never stalls: a tile with nowhere to go is thrown away and the game goes on, and with

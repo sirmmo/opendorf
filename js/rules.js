@@ -13,7 +13,8 @@
 
 import {
   BASES, BAG, BUILDINGS, FEATURES, WORKSHOPS, CIVIC, COMBOS, REACH, WITCH_MARSH, CAMPS, CLEARS_CAMPS, DUNGEON_MOUNTAIN,
-  DELVE_URL, INN_URL, workshopsFor, compatible, cornersAgree, needsWater,
+  DELVE_URL, INN_URL, DIG_URL, MUSEUM_URL, HARBOUR_VILLAGE, PASTURE_BONUS, REGROW, REGROW_PTS,
+  workshopsFor, compatible, cornersAgree, needsWater, ruinLayout,
 } from './tiles.js';
 
 export const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
@@ -137,6 +138,7 @@ function inGroup(tile, kind) {
     case 'ruins':
     case 'hills':
     case 'marsh':
+    case 'pasture':
       return tile.feature === kind;
     case 'road':
       return BASES[tile.base].edges.includes('R');
@@ -296,6 +298,9 @@ export function place(state, q, r, rot) {
     if (!o) continue;
     pts += 1;
     if (t.feature && t.feature !== 'meadow' && o.feature === t.feature) pts += 2;
+    // A flock earns beside a village or fields (whichever is laid second).
+    if ((t.feature === 'pasture' && (o.feature === 'village' || o.feature === 'field'))
+      || (o.feature === 'pasture' && (t.feature === 'village' || t.feature === 'field'))) pts += PASTURE_BONUS;
     const e = edgeAt(t, n.k);
     if (e === 'R' || e === 'W') pts += 2;
     else if (e === 'S' && edgeAt(o, (n.k + 3) % 6) === 'S') pts += 1;
@@ -308,6 +313,7 @@ export function place(state, q, r, rot) {
   if (mover !== undefined) state.moved = true;
   wilds(state, t, events);
   develop(state, events);
+  woods(state, events);
   checkCharters(state, events);
   if (state.play === 'shared') checkPrivate(state, events);
   refill(state);
@@ -456,6 +462,40 @@ function build(state, tile, building, events, group) {
   const e = { type: 'build', building, q: tile.q, r: tile.r, pts: b.pts, tiles: b.tiles };
   if (to) e.to = to;
   events.push(e);
+  if (building === 'lumbermill') fell(state, tile);
+}
+
+// ---------- the woods ----------
+
+// A lumbermill fells a forest tile beside it (the oldest, not one the bandits hold, and if it
+// can, not the one that has just grown back): stumps and a stack of logs, for REGROW moves.
+function fell(state, mill, not = null) {
+  const wood = neighbours(mill.q, mill.r).map((n) => tileAt(state, n.q, n.r))
+    .filter((o) => o && o.feature === 'forest' && !o.camp && o.cut === undefined)
+    .sort((a, b) => (a === not) - (b === not) || a.id - b.id);
+  if (wood.length) wood[0].cut = state.turn;
+}
+
+// The clearings grow back: renown for the woods, and their mill fells the next tile.
+function woods(state, events) {
+  for (const t of Object.values(state.tiles)) {
+    if (t.cut === undefined || state.turn - t.cut < REGROW) continue;
+    delete t.cut;
+    const to = isRival(state) ? earners(state, t, null) : null;
+    gain(state, REGROW_PTS, to);
+    const e = { type: 'regrow', q: t.q, r: t.r, pts: REGROW_PTS };
+    if (to) e.to = to;
+    events.push(e);
+    for (const n of neighbours(t.q, t.r)) {
+      const o = tileAt(state, n.q, n.r);
+      if (o?.building === 'lumbermill' && !hasClearing(state, o)) fell(state, o, t);
+    }
+  }
+}
+
+// Has this mill a tile felled now?
+function hasClearing(state, mill) {
+  return neighbours(mill.q, mill.r).some((n) => tileAt(state, n.q, n.r)?.cut !== undefined);
 }
 
 // One building per pass, until nothing more can grow.
@@ -514,6 +554,61 @@ export function innLink(state, tile) {
   return `${INN_URL}&seed=${encodeURIComponent(`${state.seed}-${tile.q}-${tile.r}`)}`;
 }
 
+// ---------- excavations and the museum ----------
+
+// What an excavation of a tile digs (or null: nothing to dig there): ruins, a dig site (the ruins
+// beside it), a wreck. The kind of site follows the ruins and what lies round them: a marsh makes
+// a waterlogged fen site, the sea an old harbour, a village or a road an old hall of a medieval
+// settlement, woods all round a prehistoric settlement; else the ruins' own look (columns and
+// arches: a Roman villa; the corner of a hall: a medieval one). Seeded by the realm and the
+// ruin's tile, so the same ruin always holds the same history.
+export const DIG_KINDS = {
+  villa: 'Ruined villa', village: 'Old hall', settlement: 'Woodland settlement', harbour: 'Old harbour',
+  fen: 'Fen site', wreck: 'Wreck on the shore',
+};
+export function digOf(state, tile) {
+  let t = tile;
+  if (tile.building === 'digsite') {
+    t = null;
+    for (const n of neighbours(tile.q, tile.r)) {
+      const o = tileAt(state, n.q, n.r);
+      if (o?.feature === 'ruins' && (!t || o.id < t.id)) t = o;
+    }
+    if (!t) return null;
+  }
+  let kind = null;
+  if (t.base === 'water_wreck') kind = 'wreck';
+  else if (t.feature === 'ruins') {
+    const near = neighbours(t.q, t.r).map((n) => tileAt(state, n.q, n.r)).filter(Boolean);
+    const edges = (o) => BASES[o.base].edges;
+    if (near.some((o) => o.feature === 'marsh')) kind = 'fen';
+    else if (near.some((o) => edges(o).includes('S'))) kind = 'harbour';
+    else if (near.some((o) => o.feature === 'village' || edges(o).includes('R'))) kind = 'village';
+    else if (near.filter((o) => o.feature === 'forest').length >= 2) kind = 'settlement';
+    else kind = ruinLayout(t.v) === 2 ? 'village' : 'villa';
+  }
+  if (!kind) return null;
+  return { kind, name: `${DIG_KINDS[kind]} (${t.q}, ${t.r})`, seed: `${state.seed}-${t.q}-${t.r}`, q: t.q, r: t.r };
+}
+
+export const realmName = (state) => `Realm ${state.seed}`;
+
+// ArchaeoDig, digging that site; `back` is the way back to this realm.
+export function digLink(state, tile, back = '') {
+  const d = digOf(state, tile);
+  if (!d) return null;
+  const p = new URLSearchParams({ from: 'opendorf', site: d.kind, seed: d.seed, name: d.name, realm: state.seed, realmName: realmName(state) });
+  if (back) p.set('back', back);
+  return `${DIG_URL}?${p}`;
+}
+
+// Wunderkammer, the realm's museum: the finds of the realm's digs are offered for its storeroom.
+export function museumLink(state, back = '') {
+  const p = new URLSearchParams({ from: 'opendorf', realm: state.seed, realmName: realmName(state) });
+  if (back) p.set('back', back);
+  return `${MUSEUM_URL}?${p}`;
+}
+
 function growOnce(state, events) {
   // A watchtower or Barracks within reach of a camp's land clears the camp.
   const camps = Object.values(state.tiles).some((t) => t.camp);
@@ -566,6 +661,24 @@ function growOnce(state, events) {
     }
   }
   // Buildings that stand on the land itself.
+  // A harbour on a coast beside a village (one per village): the oldest free coast tile.
+  for (const g of groups(state, 'village')) {
+    if (g.length < HARBOUR_VILLAGE) continue;
+    let has = false;
+    let spot = null;
+    for (const k of g) {
+      const t = state.tiles[k];
+      for (const n of neighbours(t.q, t.r)) {
+        const o = tileAt(state, n.q, n.r);
+        if (!o) continue;
+        if (o.building === 'harbour') has = true;
+        else if (o.base.startsWith('coast_') && !o.building && (!spot || o.id < spot.id)) spot = o;
+      }
+    }
+    if (has || !spot) continue;
+    build(state, spot, 'harbour', events, g);
+    return true;
+  }
   for (const g of groups(state, 'marsh')) {
     if (g.length < WITCH_MARSH || g.some((k) => state.tiles[k].building === 'witchhut')) continue;
     const spot = heartOf(state, g, false, (t) => !t.building);
@@ -612,7 +725,7 @@ function mostCentral(state, houses) {
 
 // ---------- royal charters ----------
 
-const CHARTER_KINDS = ['forest', 'field', 'village', 'road', 'river', 'sea', 'build', 'ruins', 'camp'];
+const CHARTER_KINDS = ['forest', 'field', 'village', 'road', 'river', 'sea', 'build', 'ruins', 'camp', 'pasture'];
 
 // A charter kind that can be offered now: clearing a camp only while there is one to clear.
 function offered(state, kind) {
@@ -644,6 +757,7 @@ export function charterText(c) {
     case 'river': return `Follow a river across ${n} tiles`;
     case 'sea': return `Chart a sea of ${n} tiles`;
     case 'ruins': return `Uncover ruins across ${n} tiles`;
+    case 'pasture': return `Graze a flock across ${n} pastures`;
     case 'camp': return 'Clear a bandit camp or a wolf den';
     case 'build': {
       const b = BUILDINGS[c.building];

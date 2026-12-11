@@ -15,6 +15,12 @@
 export const BASES = {
   grass: { model: 'hex_grass', edges: 'LLLLLL' },
   water: { model: 'hex_water', edges: 'SSSSSS', open: true },
+  // The open sea with something in it: a small island, a reef of rocks, a wreck. They are open
+  // sea in every way (they join as the sea does, and lay beaches against land); the view adds
+  // what rises out of the water. A wreck can be excavated (on the shore, in ArchaeoDig).
+  water_island: { model: 'hex_water', edges: 'SSSSSS', open: true },
+  water_rocks: { model: 'hex_water', edges: 'SSSSSS', open: true },
+  water_wreck: { model: 'hex_water', edges: 'SSSSSS', open: true },
 
   road_A: { model: 'hex_road_A', edges: 'RLLRLL' },
   road_B: { model: 'hex_road_B', edges: 'LLLRLR' },
@@ -62,7 +68,8 @@ export const BASES = {
 // Ruins are the broken walls and columns of an older realm, waiting for someone to dig.
 // Hills are low green rises with stone under the turf; marsh is wet ground with pools and
 // reeds, and only lies where it touches water: a river, the sea or more marsh (see `needsWater`).
-export const FEATURES = ['forest', 'field', 'village', 'meadow', 'mountain', 'ruins', 'hills', 'marsh'];
+// A pasture is a fenced meadow with a flock, best beside a village or fields.
+export const FEATURES = ['forest', 'field', 'village', 'meadow', 'mountain', 'ruins', 'hills', 'marsh', 'pasture'];
 
 // Features that must touch water: a neighbour carrying a river or the sea, or a marsh (so a
 // marsh can spread from the water's edge; see isWet in rules.js).
@@ -78,6 +85,7 @@ export const BAG = [
   { base: 'grass', feature: 'ruins', w: 3.5 },
   { base: 'grass', feature: 'hills', w: 4 },
   { base: 'grass', feature: 'marsh', w: 2.5 },
+  { base: 'grass', feature: 'pasture', w: 2.5 },
 
   { base: 'road_A', w: 4 },
   { base: 'road_B', w: 3 },
@@ -106,6 +114,9 @@ export const BAG = [
   { base: 'bridge', w: 0.4 },
 
   { base: 'water', w: 2.6 },
+  { base: 'water_island', w: 0.6 },
+  { base: 'water_rocks', w: 0.6 },
+  { base: 'water_wreck', w: 0.25 },
   { base: 'coast_A', w: 1.6 },
   { base: 'coast_B', w: 1.6 },
   { base: 'coast_C', w: 1.2 },
@@ -160,6 +171,9 @@ export function tileName(kind) {
   };
   if (kind.base === 'grass') return 'Grass';
   if (kind.base === 'water') return 'Open sea';
+  if (kind.base === 'water_island') return 'Sea, an island';
+  if (kind.base === 'water_rocks') return 'Sea, a reef';
+  if (kind.base === 'water_wreck') return 'Sea, a shipwreck';
   if (kind.base.startsWith('ford')) return 'Ford';
   if (kind.base === 'bridge') return 'Bridge';
   if (count('W')) return `River, ${kind.base.endsWith('curvy') ? 'winding' : shape('W')}`;
@@ -189,13 +203,20 @@ export const BUILDINGS = {
   // garden of beds and drying racks by the marsh.
   quarry: { name: 'Quarry', plural: 'Quarries', pts: 10, tiles: 2 },
   herbgarden: { name: 'Herb garden', pts: 10, tiles: 2 },
+  // And a wool shed by the pastures: shearing, and the fleeces stacked for the market.
+  woolshed: { name: 'Wool shed', pts: 10, tiles: 2 },
   // A garrison for a village that can arm itself and keep a lookout.
   barracks: { name: 'Barracks', pts: 15, tiles: 3, model: 'building_barracks_blue' },
   archery: { name: 'Archery range', pts: 20, tiles: 3, model: 'building_archeryrange_blue' },
-  // These two stand on the land itself, not on a house (`land`): the witch's hut in the middle
-  // of a big marsh, the churchyard on a meadow beside a church.
+  // These stand on the land itself, not on a house (`land`): the witch's hut in the middle
+  // of a big marsh, the churchyard on a meadow beside a church, the harbour on a coast beside a
+  // village.
   witchhut: { name: "Witch's hut", pts: 20, tiles: 2, land: 'marsh' },
   churchyard: { name: 'Churchyard', pts: 5, tiles: 1, land: 'meadow', verb: 'laid out' },
+  harbour: { name: 'Harbour', pts: 15, tiles: 2, land: 'coast' },
+  // A town of nine village tiles is walled: a gatehouse on one of its houses, and the walls drawn
+  // round the whole village (the view).
+  walls: { name: 'Town walls', plural: 'Town walls', pts: 20, tiles: 4, model: 'building_tower_B_blue' },
 };
 
 // A workshop appears on a house next to a group of the right land, one per `per` tiles. With
@@ -209,6 +230,7 @@ export const WORKSHOPS = [
   { building: 'digsite', group: 'ruins', first: 1, per: 2 },
   { building: 'quarry', group: 'hills', per: 3 },
   { building: 'herbgarden', group: 'marsh', per: 3 },
+  { building: 'woolshed', group: 'pasture', first: 2, per: 3 },
 ];
 
 // How many workshops a group of `size` tiles feeds.
@@ -245,6 +267,20 @@ export const CAMPS = {
 };
 export const CLEARS_CAMPS = ['watchtower', 'barracks'];
 
+// A harbour: on a coast tile beside a village of this many tiles, one per village.
+export const HARBOUR_VILLAGE = 3;
+
+// Pastures earn this much more for each village or field beside them (and those for them).
+export const PASTURE_BONUS = 1;
+
+// A lumbermill fells one forest tile beside it; it grows back this many moves later (renown for
+// the woods grown back), and the mill fells the next.
+export const REGROW = 12;
+export const REGROW_PTS = 2;
+
+// A mountain with this many mountains around it rises bare above the trees: a high peak.
+export const PEAK = 4;
+
 // The first mountain range of this many tiles opens a dungeon mouth, one per realm, leading to
 // OpenDelve.
 export const DUNGEON_MOUNTAIN = 3;
@@ -253,11 +289,30 @@ export const DELVE_URL = 'https://ingmmo.com/opendelve/';
 // A tavern can be run as an inn in OpenInn: The Wheatsheaf, its village inn.
 export const INN_URL = 'https://ingmmo.com/openinn/play/?game=village-inn';
 
+// Ruins, dig sites and wrecks can be excavated in ArchaeoDig; the Academy opens the realm's
+// museum in Wunderkammer, with the finds of those digs offered for its storeroom. All three
+// games live on ingmmo.com, where they share what the digs found.
+export const DIG_URL = 'https://ingmmo.com/archaeodig/';
+
+// Which of the view's ruin layouts a ruins tile shows (0 an arch, 1 a colonnade, 2 the corner of a
+// hall, 3 a statue between columns): the first draw of the tile's own generator, as the view
+// makes it, so the rules can tell what the ruins look like.
+export const RUIN_LAYOUT_COUNT = 4;
+export function ruinLayout(v) {
+  let x = ((v * 7919 + 13) >>> 0) || 1;
+  x ^= x << 13; x >>>= 0;
+  x ^= x >>> 17;
+  x ^= x << 5; x >>>= 0;
+  return Math.floor((x / 4294967296) * RUIN_LAYOUT_COUNT);
+}
+export const MUSEUM_URL = 'https://ingmmo.com/wunderkammer/';
+
 // Village milestones: one of each per village, once it is big enough.
 export const CIVIC = [
   { building: 'well', size: 3 },
   { building: 'tavern', size: 5 },
   { building: 'market', size: 7 },
+  { building: 'walls', size: 9 },
   { building: 'church', size: 10 },
   { building: 'castle', size: 14 },
 ];
