@@ -233,7 +233,7 @@ const MODELS = [
     'trees_A_small', 'trees_A_medium', 'trees_A_large', 'trees_B_small', 'trees_B_medium', 'trees_B_large',
     'mountain_A_grass', 'mountain_B_grass', 'mountain_C_grass', 'mountain_A_grass_trees', 'mountain_C_grass_trees',
     'hill_single_A', 'hill_single_B', 'hill_single_C', 'rock_single_A', 'rock_single_C', 'rock_single_E',
-    'tree_single_A', 'tree_single_B', 'waterlily_A', 'waterlily_B', 'waterplant_A', 'waterplant_B',
+    'tree_single_A', 'tree_single_B',
     'cloud_big', 'cloud_small', 'barrel', 'crate_A_big', 'crate_B_small', 'sack',
     'flag_blue', 'wheelbarrow', 'tent',
     'Gold_Bars_Stack_Large',
@@ -1085,9 +1085,15 @@ function decorate(tile, info) {
     out.push(big ? { m: 'pirate/ship-small', x: Math.cos(a) * 0.3, z: Math.sin(a) * 0.3, y: -0.22, s: 0.075, ry: R() * TAU }
       : { m: 'pirate/boat-row-small', x: Math.cos(a) * 0.35, z: Math.sin(a) * 0.35, y: -0.22, s: 0.16, ry: R() * TAU });
   }
+  // The open sea is left open: lily pads and reeds are fresh-water plants (rivers and marsh). Now
+  // and then a rock breaks the surface, half under water.
+  if (tile.base === 'water' && R() < 0.25) {
+    const a = R() * TAU;
+    const d = 0.2 + R() * 0.35;
+    out.push({ m: R() < 0.5 ? 'rock_single_D' : 'rock_single_B', x: Math.cos(a) * d, z: Math.sin(a) * d, y: -0.28, ry: R() * TAU, s: 0.7 });
+  }
   if (tile.base === 'water') {
-    scatter(['waterlily_A', 'waterlily_B', 'waterplant_A', 'waterplant_B'], 2 + Math.floor(R() * 3), 0.75);
-    // Not on the sand where the sea meets land.
+    // Nothing on the sand where the sea meets land.
     if (info.sides) {
       for (let i = out.length - 1; i >= 0; i--) {
         if (seaHeight(info.sides, out[i].x, out[i].z).y > SEA + 0.002) out.splice(i, 1);
@@ -1532,7 +1538,7 @@ export class View {
       const cur = this.views.get(k);
       if (cur && cur.vis === vis) {
         // Only the neighbours changed: redraw the slab (its walls, the sea's beaches), and
-        // for the sea its lilies too, which keep off the sand, without any fuss.
+        // for the sea its rocks and boats too, which keep off the sand, without any fuss.
         if (cur.slab !== slab) {
           if (BASES[t.base].open) {
             this.board.remove(cur.group);
