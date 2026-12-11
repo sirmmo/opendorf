@@ -60,8 +60,30 @@ const bedMats = [
 // above them and lit as if they faced up: any glimpse of them reads as more of that ground. At
 // the edge of the realm, and against a neighbour it does not join (an old realm's cliff), a
 // tile keeps its walls as they are.
+// A wall drawn so is folded out into a lip: from the rim down and out under the neighbour, so a
+// hairline gap between the two surfaces looks onto it rather than onto the sky. Steeper than any
+// ground falls away from an edge (the sea's bank is the steepest, 0.05 in 0.04), so it stays
+// under the neighbour.
+const LIP = { out: 0.03, down: 0.06 };
 const onEdge = (x, z, k) => Math.abs(x * Math.cos(k * STEP) + z * Math.sin(k * STEP) - 1) < 1e-3;
 const curtainGeos = new Map();
+// The texture coordinates of the highest upward-facing triangle at (x, z), or null.
+function groundUV(pos, uv, nor, x, z) {
+  let best = null;
+  for (let i = 0; i < pos.length / 3; i += 3) {
+    if (nor[3 * i + 1] < 0.3) continue;
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = pos.slice(3 * i, 3 * i + 9);
+    const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (Math.abs(det) < 1e-12) continue;
+    const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det;
+    const l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+    if (l1 < -1e-6 || l2 < -1e-6 || 1 - l1 - l2 < -1e-6) continue;
+    const y = l1 * ay + l2 * by + (1 - l1 - l2) * cy;
+    if (!best || y > best.y) best = { y, uv: [uv[2 * i], uv[2 * i + 1]] };
+  }
+  return best && best.uv;
+}
+
 function curtained(geo, mask) {
   if (!mask) return geo;
   const k = geo.uuid + '|' + mask;
@@ -70,7 +92,7 @@ function curtained(geo, mask) {
     const pos = g.attributes.position.array;
     const uv = g.attributes.uv.array;
     const nor = g.attributes.normal.array;
-    // The top surface's colour at each point of its rim (the highest vertex there).
+    // The top surface's height at each point of its rim (the highest vertex there).
     const ground = new Map();
     const at = (i) => Math.round(pos[3 * i] * 1e3) + ',' + Math.round(pos[3 * i + 2] * 1e3);
     for (let i = 0; i < pos.length / 3; i += 3) {
@@ -87,11 +109,27 @@ function curtained(geo, mask) {
         if ((mask & (1 << s)) && [i, i + 1, i + 2].every((j) => onEdge(pos[3 * j], pos[3 * j + 2], s))) e = s;
       }
       if (e < 0) continue;
+      // Its colour: the ground's just inside the rim, above the middle of this piece of wall.
+      let mx = 0;
+      let mz = 0;
+      for (let j = i; j < i + 3; j++) {
+        mx += pos[3 * j] / 3;
+        mz += pos[3 * j + 2] / 3;
+      }
+      const col = groundUV(pos, uv, nor, mx * 0.99, mz * 0.99);
       for (let j = i; j < i + 3; j++) {
         const top = ground.get(at(j));
+        if (col) {
+          uv[2 * j] = col[0];
+          uv[2 * j + 1] = col[1];
+        }
         if (top) {
-          uv[2 * j] = top.u;
-          uv[2 * j + 1] = top.v;
+          // The foot of the wall tucks under the neighbour instead (see LIP).
+          if (pos[3 * j + 1] < top.y - 1e-4) {
+            pos[3 * j] += Math.cos(e * STEP) * LIP.out;
+            pos[3 * j + 1] = top.y - LIP.down;
+            pos[3 * j + 2] += Math.sin(e * STEP) * LIP.out;
+          }
         }
         nor[3 * j] = 0;
         nor[3 * j + 1] = 1;
@@ -131,10 +169,16 @@ function seaMesh(sides, joined, sig) {
       const [a, b, c, d] = w.p;
       const hidden = !!(joined & (1 << w.k));
       const [hi, lo] = hidden ? [UV[w.cover], UV[w.cover]] : UV.wall[w.cover];
+      // A hidden wall folds out into a lip under the neighbour, from each rim point.
+      const ex = Math.cos(w.k * STEP);
+      const ez = Math.sin(w.k * STEP);
+      const rimY = (p) => (p === b ? a[1] : p === c ? d[1] : p[1]);
       for (const p of [a, b, c, a, c, d]) {
+        const foot = p[1] <= BOTTOM + 1e-6;
         if (hidden) curtains.push(pos.length / 3);
-        pos.push(...p);
-        uv.push(...(p[1] <= BOTTOM + 1e-6 ? lo : hi));
+        if (hidden && foot) pos.push(p[0] + ex * LIP.out, rimY(p) - LIP.down, p[2] + ez * LIP.out);
+        else pos.push(...p);
+        uv.push(...(foot ? lo : hi));
       }
     }
     const g = new THREE.BufferGeometry();

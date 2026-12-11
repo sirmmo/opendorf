@@ -262,8 +262,9 @@ rivers, is not drawn from its mesh but laid by `js/shore.js` from its neighbours
 that meets land its surface starts at the land's own edge, height for height, and runs down to
 the water as a beach (a river mouth where a river comes in), carrying straight on round the
 corners to meet the next sea tile's beach in a mitre. Where two tiles join, the walls between
-them are drawn in the colour of the ground above them (so no seam line or gap shows); at the
-edge of the realm, and against an old realm's cliff, they stay walls.
+them fold out into lips tucked under the neighbour, in the colour of the ground above them (so
+no seam line or gap shows); at the edge of the realm, and against an old realm's cliff, they
+stay walls.
 
 ## Credits
 
