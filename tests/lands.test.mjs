@@ -107,7 +107,7 @@ test('a house next to hills becomes a quarry, one per three hills', () => {
 
 // ---------- marsh ----------
 
-test('marsh only lies where it touches a river or the sea', () => {
+test('marsh only lies where it touches water: a river, the sea or more marsh', () => {
   const { s, lay } = handGame('marsh-water');
   const marsh = { base: 'grass', feature: 'marsh' };
   // Next to the hearth alone: dry land, no.
@@ -127,9 +127,26 @@ test('marsh only lies where it touches a river or the sea', () => {
   assert.equal(canPlace(s, marsh, 2, -1, 0), true);
   assert.equal(canPlace(s, marsh, 1, -1, 0), true);
   assert.ok(legalSpots(s, marsh).length >= 3);
-  // And a marsh next to a marsh still needs water of its own.
+  // A marsh beside a marsh is wet ground too, so a marsh can grow away from the water.
   lay(1, -1, 'marsh');
-  assert.equal(canPlace(s, marsh, 1, -2, 0), false);
+  assert.equal(canPlace(s, marsh, 1, -2, 0), true);
+  // But not on dry land alone: (0,-1)'s other neighbours are the hearth and nothing.
+  assert.equal(canPlace(s, marsh, -1, -1, 0), false);
+});
+
+test('a marsh can grow from one wet tile into a fen of six, and draws its witch', () => {
+  const { s, lay, built } = handGame('fen');
+  const marsh = { base: 'grass', feature: 'marsh' };
+  // One river tile west of the hearth (river on edges 1 and 4), one marsh beside it, and the
+  // marsh grows on westwards, each new tile touching only marsh and dry land.
+  lay(-1, 0, null, 'river_A', 1);
+  const fen = [[-2, 0], [-3, 0], [-3, 1], [-4, 1], [-4, 0], [-3, -1]];
+  for (const [q, r] of fen) {
+    assert.ok(canPlace(s, marsh, q, r, 0), `marsh at ${q},${r}`);
+    lay(q, r, 'marsh');
+  }
+  assert.equal(groups(s, 'marsh')[0].length, 6);
+  assert.equal(built('witchhut'), 1);
 });
 
 // Water east of the hearth, and marsh around it: (1,-1), (2,-1) and (2,0) touch the water.

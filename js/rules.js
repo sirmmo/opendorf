@@ -59,7 +59,7 @@ export function cornerAt(tile, c) {
 // The edge must match, and so must the two corners the tiles share: a's corner k meets
 // b's corner k+2, and a's corner k-1 meets b's corner k+3.
 export function fits(a, b, k) {
-  if (!compatible(edgeAt(a, k), edgeAt(b, (k + 3) % 6))) return false;
+  if (!compatible(edgeAt(a, k), edgeAt(b, (k + 3) % 6), !!BASES[a.base].open, !!BASES[b.base].open)) return false;
   return cornersAgree(cornerAt(a, k), cornerAt(b, (k + 2) % 6))
     && cornersAgree(cornerAt(a, (k + 5) % 6), cornerAt(b, (k + 3) % 6));
 }
@@ -84,15 +84,16 @@ export function canPlace(state, piece, q, r, rot) {
     if (!fits(t, other, n.k)) return false;
     if (isWet(other)) wet = true;
   }
-  // Marsh only lies where it touches a river or the sea.
+  // Marsh only lies where it touches water: a river, the sea, or marsh already there.
   if (needsWater(piece.feature) && !wet) return false;
   return touching > 0;
 }
 
-// Does a tile carry a river or the sea (so a marsh may lie beside it)?
+// Is a tile wet ground, so a marsh may lie beside it: does it carry a river or the sea, or is
+// it marsh itself (so a marsh can grow out from the water's edge into a fen)?
 export function isWet(tile) {
   const e = BASES[tile.base].edges;
-  return e.includes('W') || e.includes('S');
+  return e.includes('W') || e.includes('S') || tile.feature === 'marsh';
 }
 
 export function legalRotations(state, piece, q, r) {

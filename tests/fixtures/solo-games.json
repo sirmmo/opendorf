@@ -1,0 +1,90 @@
+{
+ "recorded": "with the shore rules: a coast's water side meets only water, the open sea takes land and rivers, and marsh lies beside marsh",
+ "games": [
+  {
+   "seed": "alpha",
+   "player": "first",
+   "dealt": "6734afcf",
+   "moves": 52,
+   "score": 212,
+   "turn": 52,
+   "supply": 0,
+   "stats": {
+    "placed": 52,
+    "discarded": 0,
+    "built": 5,
+    "charters": 1,
+    "cleared": 0
+   },
+   "final": "726a0b4a"
+  },
+  {
+   "seed": "beta",
+   "player": "first",
+   "dealt": "85c2bb29",
+   "moves": 52,
+   "score": 231,
+   "turn": 52,
+   "supply": 0,
+   "stats": {
+    "placed": 52,
+    "discarded": 0,
+    "built": 5,
+    "charters": 1,
+    "cleared": 0
+   },
+   "final": "a409dec3"
+  },
+  {
+   "seed": "day-2026-11-27",
+   "player": "first",
+   "dealt": "5d3383df",
+   "moves": 59,
+   "score": 294,
+   "turn": 59,
+   "supply": 0,
+   "stats": {
+    "placed": 59,
+    "discarded": 0,
+    "built": 7,
+    "charters": 2,
+    "cleared": 0
+   },
+   "final": "9414c122"
+  },
+  {
+   "seed": "k3x9qz",
+   "player": "greedy",
+   "dealt": "7a8c7464",
+   "moves": 60,
+   "score": 351,
+   "turn": 60,
+   "supply": 0,
+   "stats": {
+    "placed": 60,
+    "discarded": 0,
+    "built": 7,
+    "charters": 2,
+    "cleared": 0
+   },
+   "final": "976e0868"
+  },
+  {
+   "seed": "camps",
+   "player": "greedy",
+   "dealt": "4d3a8624",
+   "moves": 72,
+   "score": 470,
+   "turn": 72,
+   "supply": 0,
+   "stats": {
+    "placed": 72,
+    "discarded": 0,
+    "built": 11,
+    "charters": 3,
+    "cleared": 0
+   },
+   "final": "52ed6932"
+  }
+ ]
+}

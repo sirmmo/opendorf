@@ -68,9 +68,9 @@ test('roads cannot be cut and must touch the realm', () => {
   assert.equal(canPlace(s, road, 1, 0, 0), false);
   // Rotated so the road points away, it fits.
   assert.equal(canPlace(s, road, 1, 0, 3), true);
-  // Open water may sit next to grass, as a low cliff.
+  // Open water may sit next to grass: the sea lays a beach along that side.
   assert.equal(canPlace(s, { base: 'water' }, 1, 0, 0), true);
-  // A river may run into the sea.
+  // A river may run into the open sea (a river mouth on the sea's side).
   s.tiles[key(1, 0)] = { id: 99, q: 1, r: 0, rot: 0, base: 'water' };
   assert.equal(canPlace(s, { base: 'river_A' }, 2, 0, 0), true);
 });
@@ -82,8 +82,8 @@ test('beaches must run on into beach or open water', () => {
   assert.equal(canPlace(s, { base: 'coast_A' }, 1, 0, 0), true);
   // Turned so the beach corner 2 touches the hearth's grass corner: not allowed.
   assert.equal(canPlace(s, { base: 'coast_A' }, 1, 0, 1), false);
-  // Turned so the sea edge faces the hearth: sea against grass is a cliff, but its two beach
-  // corners would end in the grass.
+  // Turned so the sea edge faces the hearth: a coast's water side never meets land (and its
+  // two beach corners would end in the grass).
   assert.equal(canPlace(s, { base: 'coast_A' }, 1, 0, 2), false);
   // Next to open water, the beach is fine on either side.
   s.tiles[key(1, 0)] = { id: 99, q: 1, r: 0, rot: 0, base: 'water' };

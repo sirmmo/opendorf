@@ -9,11 +9,12 @@
 //   S  sea           (open water and the water side of coast tiles)
 //
 // The edge strings below were measured from the KayKit meshes themselves (tools/edges.py),
-// so the rules match what is drawn.
+// so the rules match what is drawn. `open`: the open sea, whose sides take land and rivers too
+// (the view lays a beach, or a river mouth, along them: see js/shore.js).
 
 export const BASES = {
   grass: { model: 'hex_grass', edges: 'LLLLLL' },
-  water: { model: 'hex_water', edges: 'SSSSSS' },
+  water: { model: 'hex_water', edges: 'SSSSSS', open: true },
 
   road_A: { model: 'hex_road_A', edges: 'RLLRLL' },
   road_B: { model: 'hex_road_B', edges: 'LLLRLR' },
@@ -60,10 +61,11 @@ export const BASES = {
 // Features sit in the middle of plain grass tiles.
 // Ruins are the broken walls and columns of an older realm, waiting for someone to dig.
 // Hills are low green rises with stone under the turf; marsh is wet ground with pools and
-// reeds, and only lies where it touches a river or the sea (see `needsWater`).
+// reeds, and only lies where it touches water: a river, the sea or more marsh (see `needsWater`).
 export const FEATURES = ['forest', 'field', 'village', 'meadow', 'mountain', 'ruins', 'hills', 'marsh'];
 
-// Features that must touch water: a neighbour carrying a river or the sea.
+// Features that must touch water: a neighbour carrying a river or the sea, or a marsh (so a
+// marsh can spread from the water's edge; see isWet in rules.js).
 export const needsWater = (feature) => feature === 'marsh';
 
 // What the realm's carts bring, with relative weights.
@@ -260,18 +262,23 @@ export const CIVIC = [
   { building: 'castle', size: 14 },
 ];
 
-// Which edges may touch. Roads and rivers must carry on; land may meet the sea as a low cliff
-// (the sea sits 0.2 below the grass, as in the KayKit sample scenes); a river may fall into
-// the sea.
-export function compatible(a, b) {
+// Which edges may touch, `seaA`/`seaB` saying whether that side is the open sea. Every join
+// allowed here is drawn without a step (tests/shore.test.mjs measures both sides):
+//   - like meets like: land, road, river, and sea with sea (open water or a coast's water side);
+//   - the open sea also takes land and rivers: the view lays a beach on its side, from the
+//     land's own edge down to the water, or a river mouth (js/shore.js).
+// A coast's water side meets only water: its mesh has no beach to lay against land or a river.
+// Roads never run into the sea.
+export function compatible(a, b, seaA = false, seaB = false) {
   if (a === b) return true;
-  const pair = a < b ? a + b : b + a;
-  return pair === 'LS' || pair === 'SW';
+  if (a === 'S' && seaA) return b === 'L' || b === 'W';
+  if (b === 'S' && seaB) return a === 'L' || a === 'W';
+  return false;
 }
 
 // Corners: corner c sits between edge c and edge c+1 (angle 60c+30).
 //   d  dry land at grass height
-//   w  open water (both edges are sea): flat, so it can meet a cliff
+//   w  open water (both edges are sea): flat, at the sea's level
 //   b  beach: sand sloping down to the sea between a land and a sea edge. A beach corner must
 //      meet another beach or open water, or the sand ends in a notch in the next tile.
 // Measured on the meshes with tools/heights.py: they follow from the edges.
