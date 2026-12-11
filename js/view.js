@@ -1166,8 +1166,8 @@ function edgeworks(tile, info) {
     for (let j = 0; j < 6; j++) {
       if (!(outer & (1 << j))) continue;
       // KayKit's wall runs along x through the middle of a tile: shortened to one edge, lowered,
-      // and laid just inside it.
-      out.push({ m: gates & (1 << j) ? 'wall_straight_gate' : 'wall_straight', ...onEdge(j, 0.9), ry: -(j * STEP + Math.PI / 2), s: [0.56, 0.42, 0.32] });
+      // and laid just inside it, its stone face turned out of the town and its walkway in.
+      out.push({ m: gates & (1 << j) ? 'wall_straight_gate' : 'wall_straight', ...onEdge(j, 0.9), ry: -(j * STEP - Math.PI / 2), s: [0.56, 0.42, 0.32] });
       const c = j * STEP + STEP / 2;
       out.push({ m: 'building_tower_base_blue', x: Math.cos(c) * 1.0, z: Math.sin(c) * 1.0, ry: c, s: 0.3 });
     }
