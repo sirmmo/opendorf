@@ -5,90 +5,90 @@
    "seed": "alpha",
    "player": "first",
    "dealt": "6734afcf",
-   "moves": 49,
-   "score": 191,
-   "turn": 49,
+   "moves": 51,
+   "score": 210,
+   "turn": 51,
    "supply": 0,
    "stats": {
-    "placed": 49,
+    "placed": 51,
     "discarded": 0,
     "built": 5,
-    "charters": 0,
+    "charters": 1,
     "cleared": 0
    },
-   "final": "5c4e7a66"
+   "final": "7dc87411"
   },
   {
    "seed": "beta",
    "player": "first",
    "dealt": "a8da34f2",
-   "moves": 52,
-   "score": 224,
-   "turn": 52,
+   "moves": 47,
+   "score": 168,
+   "turn": 47,
    "supply": 0,
    "stats": {
-    "placed": 51,
+    "placed": 46,
     "discarded": 1,
-    "built": 5,
-    "charters": 1,
+    "built": 4,
+    "charters": 0,
     "cleared": 0
    },
-   "final": "20975fa8"
+   "final": "b157469c"
   },
   {
    "seed": "day-2026-11-27",
    "player": "first",
    "dealt": "d0786e56",
-   "moves": 55,
-   "score": 240,
-   "turn": 55,
+   "moves": 53,
+   "score": 221,
+   "turn": 53,
    "supply": 0,
    "stats": {
-    "placed": 55,
+    "placed": 53,
     "discarded": 0,
-    "built": 6,
+    "built": 5,
     "charters": 1,
     "cleared": 0
    },
-   "final": "7847611f"
+   "final": "03e7de25"
   },
   {
    "seed": "k3x9qz",
    "player": "greedy",
    "dealt": "7a8c7464",
-   "moves": 74,
-   "score": 480,
-   "turn": 74,
+   "moves": 69,
+   "score": 424,
+   "turn": 69,
    "supply": 0,
    "stats": {
-    "placed": 74,
+    "placed": 69,
     "discarded": 0,
-    "built": 11,
+    "built": 10,
     "charters": 3,
     "cleared": 0
    },
-   "final": "fff01779"
+   "final": "e04e284b"
   },
   {
    "seed": "camps",
    "player": "greedy",
-   "dealt": "4d3a8624",
-   "moves": 66,
-   "score": 426,
-   "turn": 66,
+   "dealt": "1349f545",
+   "moves": 75,
+   "score": 543,
+   "turn": 75,
    "supply": 0,
    "stats": {
-    "placed": 66,
+    "placed": 75,
     "discarded": 0,
-    "built": 10,
-    "charters": 2,
+    "built": 11,
+    "charters": 4,
     "cleared": 0
    },
-   "final": "4cac75d2"
+   "final": "4dc664ce"
   }
  ],
  "save": {
-  "score": 210,
-  "final": "c829a2be"
+  "score": 240,
+  "final": "05cd0a38"
  }
 }

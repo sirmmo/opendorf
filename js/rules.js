@@ -591,7 +591,8 @@ export function digOf(state, tile) {
   return { kind, name: `${DIG_KINDS[kind]} (${t.q}, ${t.r})`, seed: `${state.seed}-${t.q}-${t.r}`, q: t.q, r: t.r };
 }
 
-export const realmName = (state) => `Realm ${state.seed}`;
+// What the realm is called in ArchaeoDig and Wunderkammer (its seed, which the links carry too).
+export const realmName = (state) => (isSandbox(state) ? `Sandbox realm ${state.seed.replace(/^sandbox-/, '')}` : `Realm ${state.seed}`);
 
 // ArchaeoDig, digging that site; `back` is the way back to this realm.
 export function digLink(state, tile, back = '') {
@@ -725,7 +726,7 @@ function mostCentral(state, houses) {
 
 // ---------- royal charters ----------
 
-const CHARTER_KINDS = ['forest', 'field', 'village', 'road', 'river', 'sea', 'build', 'ruins', 'camp', 'pasture'];
+const CHARTER_KINDS = ['forest', 'field', 'village', 'road', 'river', 'sea', 'build', 'ruins', 'camp'];
 
 // A charter kind that can be offered now: clearing a camp only while there is one to clear.
 function offered(state, kind) {
@@ -757,7 +758,6 @@ export function charterText(c) {
     case 'river': return `Follow a river across ${n} tiles`;
     case 'sea': return `Chart a sea of ${n} tiles`;
     case 'ruins': return `Uncover ruins across ${n} tiles`;
-    case 'pasture': return `Graze a flock across ${n} pastures`;
     case 'camp': return 'Clear a bandit camp or a wolf den';
     case 'build': {
       const b = BUILDINGS[c.building];

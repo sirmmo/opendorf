@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newGame, place, canPlace, key, groups, charterText, digOf, digLink, museumLink, realmName, DIG_KINDS,
+  newGame, place, canPlace, key, groups, digOf, digLink, museumLink, realmName, DIG_KINDS,
 } from '../js/rules.js';
 import {
   BASES, BAG, PALETTE, BUILDINGS, CIVIC, FEATURES, tileName, ruinLayout, REGROW, REGROW_PTS, PASTURE_BONUS, HARBOUR_VILLAGE,
@@ -40,7 +40,6 @@ test('the new kinds are in the bag, the palette and the names', () => {
   assert.equal(tileName({ base: 'grass', feature: 'pasture' }), 'Pasture');
   assert.equal(tileName({ base: 'water_wreck' }), 'Sea, a shipwreck');
   assert.equal(PALETTE.find((p) => p.base === 'water_island').group, 'sea');
-  assert.equal(charterText({ kind: 'pasture', n: 4 }), 'Graze a flock across 4 pastures');
 });
 
 test('islands, reefs and wrecks are open sea: they join and lay beaches as the sea does', () => {
@@ -64,19 +63,19 @@ test('a flock earns beside a village or fields', () => {
   assert.equal(lay(2, -1, 'field')[0].pts, 1 + PASTURE_BONUS);
 });
 
-test('a village of nine is walled: a gatehouse on a house, after its market', () => {
+test('a village of twelve is walled: a gatehouse on a house, after its church', () => {
   const at = CIVIC.findIndex((c) => c.building === 'walls');
-  assert.ok(at > CIVIC.findIndex((c) => c.building === 'market') && at < CIVIC.findIndex((c) => c.building === 'church'));
+  assert.ok(at > CIVIC.findIndex((c) => c.building === 'church') && at < CIVIC.findIndex((c) => c.building === 'castle'));
   const { s, lay, built } = handGame('walls');
-  const ring = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1], [2, -1], [2, 0]];
+  const ring = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1], [2, -1], [2, 0], [1, 1], [-1, 2], [0, 2]];
   let walls = null;
   for (const [q, r] of ring) {
     const ev = lay(q, r, 'village');
     if (builds(ev).includes('walls')) walls = ev;
   }
-  assert.ok(walls, 'the ninth village tile raises the walls');
+  assert.ok(walls, 'the twelfth village tile raises the walls');
   assert.equal(built('walls'), 1);
-  assert.equal(groups(s, 'village')[0].length, 9);
+  assert.equal(groups(s, 'village')[0].length, 12);
   assert.equal(walls.find((e) => e.building === 'walls').pts, BUILDINGS.walls.pts);
 });
 

@@ -85,7 +85,7 @@ export const BAG = [
   { base: 'grass', feature: 'ruins', w: 3.5 },
   { base: 'grass', feature: 'hills', w: 4 },
   { base: 'grass', feature: 'marsh', w: 2.5 },
-  { base: 'grass', feature: 'pasture', w: 2.5 },
+  { base: 'grass', feature: 'pasture', w: 2 },
 
   { base: 'road_A', w: 4 },
   { base: 'road_B', w: 3 },
@@ -214,8 +214,8 @@ export const BUILDINGS = {
   witchhut: { name: "Witch's hut", pts: 20, tiles: 2, land: 'marsh' },
   churchyard: { name: 'Churchyard', pts: 5, tiles: 1, land: 'meadow', verb: 'laid out' },
   harbour: { name: 'Harbour', pts: 15, tiles: 2, land: 'coast' },
-  // A town of nine village tiles is walled: a gatehouse on one of its houses, and the walls drawn
-  // round the whole village (the view).
+  // A town of twelve village tiles (with its church) is walled: a gatehouse on one of its houses,
+  // and the walls drawn round the whole village (the view).
   walls: { name: 'Town walls', plural: 'Town walls', pts: 20, tiles: 4, model: 'building_tower_B_blue' },
 };
 
@@ -312,8 +312,8 @@ export const CIVIC = [
   { building: 'well', size: 3 },
   { building: 'tavern', size: 5 },
   { building: 'market', size: 7 },
-  { building: 'walls', size: 9 },
   { building: 'church', size: 10 },
+  { building: 'walls', size: 12 },
   { building: 'castle', size: 14 },
 ];
 

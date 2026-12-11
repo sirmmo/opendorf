@@ -81,13 +81,13 @@ next start with a connection.
      games share it on ingmmo.com. On Wavedash (another site) the links open the games on
      ingmmo.com all the same, without the way back: come back to the tab.
 8. **Towns, flocks, harbours and the woods.**
-   - A village of nine is **walled** (+20, +4 tiles, after its market): a gatehouse on one of its houses,
+   - A village of twelve is **walled** (+20, +4 tiles, after its church): a gatehouse on one of its houses,
      and walls round the whole village, towers at their corners and a gate where a road runs
      past. A village never loses its walls; tiles added later are walled with it.
-   - **Pastures** (about one tile in 42) are fenced meadows with a flock: +1 more for each
+   - **Pastures** (about one tile in 52) are fenced meadows with a flock: +1 more for each
      village or field beside them (and those for them), and like any land +2 for each pasture
      beside them. A house beside them becomes a **Wool shed** (10): the first at two pastures,
-     then one more every three. A charter may ask for a flock across N pastures.
+     then one more every three.
    - A village of three beside a coast tile builds a **Harbour** (+15, one per village) on that
      coast: a dock out over its water, and boats on the sea round it.
    - The sea has **islands**, **reefs** and **shipwrecks** (each about one tile in 175, wrecks one
