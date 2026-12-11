@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 import { BANNERS, BASES, BUILDINGS } from './tiles.js';
-import { edgeAt, groups, key, neighbours, tileAt } from './rules.js';
+import { edgeAt, fits, groups, key, neighbours, tileAt } from './rules.js';
+import { BOTTOM, SEA, edgeProfile, riverShade, seaGeometry, seaHeight, seaSides } from './shore.js';
 
 const SQ3 = Math.sqrt(3);
 const TAU = Math.PI * 2;
@@ -48,6 +49,104 @@ const bedMats = [
   new THREE.MeshStandardMaterial({ color: 0xe6b555, roughness: 0.9, side: THREE.DoubleSide }),
   new THREE.MeshStandardMaterial({ color: 0xb9823c, roughness: 0.9, side: THREE.DoubleSide }),
 ];
+
+// ---------- joins between tiles ----------
+
+// Each KayKit tile is a slab with walls down to y -1. Between two tiles that join cleanly the
+// walls stand face to face where no one sees them, but where their tops meet flat (sea against
+// sea) the top of one tile's wall shows through the seam as a thin dark line, and taking the
+// walls away lets the sky show through any hairline gap instead. So on the sides where a tile
+// joins its neighbour as the rules allow, its walls are drawn in the colour of the ground just
+// above them and lit as if they faced up: any glimpse of them reads as more of that ground. At
+// the edge of the realm, and against a neighbour it does not join (an old realm's cliff), a
+// tile keeps its walls as they are.
+const onEdge = (x, z, k) => Math.abs(x * Math.cos(k * STEP) + z * Math.sin(k * STEP) - 1) < 1e-3;
+const curtainGeos = new Map();
+function curtained(geo, mask) {
+  if (!mask) return geo;
+  const k = geo.uuid + '|' + mask;
+  if (!curtainGeos.has(k)) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone();
+    const pos = g.attributes.position.array;
+    const uv = g.attributes.uv.array;
+    const nor = g.attributes.normal.array;
+    // The top surface's colour at each point of its rim (the highest vertex there).
+    const ground = new Map();
+    const at = (i) => Math.round(pos[3 * i] * 1e3) + ',' + Math.round(pos[3 * i + 2] * 1e3);
+    for (let i = 0; i < pos.length / 3; i += 3) {
+      if (nor[3 * i + 1] < 0.3) continue;
+      for (let j = i; j < i + 3; j++) {
+        const was = ground.get(at(j));
+        if (!was || pos[3 * j + 1] > was.y) ground.set(at(j), { y: pos[3 * j + 1], u: uv[2 * j], v: uv[2 * j + 1] });
+      }
+    }
+    for (let i = 0; i < pos.length / 3; i += 3) {
+      if (Math.abs(nor[3 * i + 1]) > 0.1) continue;
+      let e = -1;
+      for (let s = 0; s < 6 && e < 0; s++) {
+        if ((mask & (1 << s)) && [i, i + 1, i + 2].every((j) => onEdge(pos[3 * j], pos[3 * j + 2], s))) e = s;
+      }
+      if (e < 0) continue;
+      for (let j = i; j < i + 3; j++) {
+        const top = ground.get(at(j));
+        if (top) {
+          uv[2 * j] = top.u;
+          uv[2 * j + 1] = top.v;
+        }
+        nor[3 * j] = 0;
+        nor[3 * j + 1] = 1;
+        nor[3 * j + 2] = 0;
+      }
+    }
+    curtainGeos.set(k, g);
+  }
+  return curtainGeos.get(k);
+}
+
+// The open sea is drawn from what lies around it (js/shore.js): a beach along each side that
+// meets land, a river mouth where a river runs in, flat water elsewhere. Colours are cells of
+// the KayKit palette texture the water and coast tiles use.
+const UV = {
+  sea: [0.1972, 0.3668], river: [0.1608, 0.3668], sand: [0.5758, 0.5762],
+  wall: { sea: [[0.1972, 0.3914], [0.1972, 0.4599]], river: [[0.1972, 0.3914], [0.1972, 0.4599]], sand: [[0.5458, 0.623], [0.5461, 0.7169]] },
+};
+const RIVER_PALE = 0.273; // v of the pale blue along a KayKit river's banks
+const seaGeos = new Map();
+function seaMesh(sides, joined, sig) {
+  const k = sig + '|' + joined;
+  if (!seaGeos.has(k)) {
+    const { top, walls } = seaGeometry(sides);
+    const pos = [];
+    const uv = [];
+    for (const t of top) {
+      for (const p of t.p) {
+        pos.push(...p);
+        // A river mouth's water: pale by the banks as the river is, then the sea's blue.
+        if (t.cover === 'river') uv.push(UV.river[0], UV.river[1] + (RIVER_PALE - UV.river[1]) * riverShade(sides, p[0], p[2]));
+        else uv.push(...UV[t.cover]);
+      }
+    }
+    const curtains = [];
+    for (const w of walls) {
+      const [a, b, c, d] = w.p;
+      const hidden = !!(joined & (1 << w.k));
+      const [hi, lo] = hidden ? [UV[w.cover], UV[w.cover]] : UV.wall[w.cover];
+      for (const p of [a, b, c, a, c, d]) {
+        if (hidden) curtains.push(pos.length / 3);
+        pos.push(...p);
+        uv.push(...(p[1] <= BOTTOM + 1e-6 ? lo : hi));
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const nor = g.attributes.normal;
+    for (const i of curtains) nor.setXYZ(i, 0, 1, 0);
+    seaGeos.set(k, g);
+  }
+  return seaGeos.get(k);
+}
 
 export function hexToWorld(q, r) {
   return new THREE.Vector3(2 * q + r, 0, SQ3 * r);
@@ -756,7 +855,15 @@ function decorate(tile, info) {
       break;
   }
 
-  if (tile.base === 'water') scatter(['waterlily_A', 'waterlily_B', 'waterplant_A', 'waterplant_B'], 2 + Math.floor(R() * 3), 0.75);
+  if (tile.base === 'water') {
+    scatter(['waterlily_A', 'waterlily_B', 'waterplant_A', 'waterplant_B'], 2 + Math.floor(R() * 3), 0.75);
+    // Not on the sand where the sea meets land.
+    if (info.sides) {
+      for (let i = out.length - 1; i >= 0; i--) {
+        if (seaHeight(info.sides, out[i].x, out[i].z).y > SEA + 0.002) out.splice(i, 1);
+      }
+    }
+  }
 
   // The bridge: the road runs straight from edge 1 to edge 5 (x 0.5), square across the river.
   // KayKit's bridges span edge 1 to edge 4 (60 degrees); turned by -30 degrees and brought in a
@@ -972,10 +1079,59 @@ export class View {
 
   // ---------- tiles ----------
 
+  // A base's heights along its own edge k (js/shore.js), measured from its mesh.
+  profile(base, k) {
+    const name = BASES[base].model;
+    const key = name + ':' + k;
+    this.profiles ??= new Map();
+    if (!this.profiles.has(key)) {
+      let mesh = null;
+      this.templates[name].traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+      const geo = mesh.geometry;
+      this.profiles.set(key, edgeProfile(geo.attributes.position.array, geo.index ? geo.index.array : null, k));
+    }
+    return this.profiles.get(key);
+  }
+
+  // The tile's own slab. With its neighbours known (`info.near`, the tile across each world edge),
+  // it hides its walls where it joins them, and the open sea lays its beaches; without (the ghost,
+  // the thumbnails) it stands whole.
+  slab(tile, info) {
+    const b = BASES[tile.base];
+    let joined = 0;
+    if (info.near) {
+      for (let e = 0; e < 6; e++) {
+        const w = (e + tile.rot) % 6;
+        const o = info.near[w];
+        if (o && fits(tile, o, w)) joined |= 1 << e;
+      }
+    }
+    if (b.open) {
+      const sides = info.sides || [null, null, null, null, null, null];
+      let tpl = null;
+      this.templates[b.model].traverse((o) => { if (o.isMesh && !tpl) tpl = o; });
+      const sig = sides.map((x) => (x ? x.key : '-')).join(',');
+      const m = new THREE.Mesh(seaMesh(sides, joined, sig), tpl.material);
+      m.receiveShadow = true;
+      return m;
+    }
+    const m = this.model(b.model);
+    if (joined) m.traverse((o) => { if (o.isMesh) o.geometry = curtained(o.geometry, joined); });
+    return m;
+  }
+
+  // What a tile's slab depends on, for sync to tell when to redraw it.
+  slabKey(tile, info) {
+    if (!info.near) return '';
+    return info.near.map((o) => (o ? `${o.base}/${o.rot}` : '-')).join(',');
+  }
+
   tileGroup(tile, info) {
     const g = new THREE.Group();
-    const base = this.model(BASES[tile.base].model);
+    if (BASES[tile.base].open && info.near) info.sides = seaSides(tile, (w) => info.near[w], (b, k) => this.profile(b, k));
+    const base = this.slab(tile, info);
     g.add(base);
+    g.userData.slab = base;
     const top = new THREE.Group();
     // A camp sits in its own group, so that when it is cleared it can be seen off on its own.
     const camp = new THREE.Group();
@@ -1034,7 +1190,8 @@ export class View {
     const seen = new Set();
     for (const [k, t] of Object.entries(state.tiles)) {
       seen.add(k);
-      const info = { forest: forest.get(k), facing: t.building ? facing(state, t) : null, fields: 0 };
+      const near = neighbours(t.q, t.r).map((n) => tileAt(state, n.q, n.r) || null);
+      const info = { forest: forest.get(k), facing: t.building ? facing(state, t) : null, fields: 0, near };
       if (this.banners?.rival && t.by !== undefined) info.banner = this.banners.colors[t.by];
       if (t.camp || t.dungeon) info.mouth = mouthOf(state, t);
       info.pile = t.building ? pileTier(state, t, sizes) : null;
@@ -1043,8 +1200,28 @@ export class View {
       }
       const fClass = t.feature === 'forest' ? (info.forest >= 5 ? 3 : info.forest >= 2 ? 2 : 1) : 0;
       const vis = [t.base, t.rot, t.feature, t.building, fClass, info.facing, info.fields, info.pile, t.camp, t.dungeon, info.mouth, info.banner?.uv].join('|');
+      const slab = this.slabKey(t, info);
       const cur = this.views.get(k);
-      if (cur && cur.vis === vis) continue;
+      if (cur && cur.vis === vis) {
+        // Only the neighbours changed: redraw the slab (its walls, the sea's beaches), and
+        // for the sea its lilies too, which keep off the sand, without any fuss.
+        if (cur.slab !== slab) {
+          if (BASES[t.base].open) {
+            this.board.remove(cur.group);
+            const g = this.tileGroup(t, info);
+            g.position.copy(hexToWorld(t.q, t.r));
+            this.board.add(g);
+            cur.group = g;
+          } else {
+            const g = cur.group;
+            g.remove(g.userData.slab);
+            g.userData.slab = this.slab(t, info);
+            g.add(g.userData.slab);
+          }
+          cur.slab = slab;
+        }
+        continue;
+      }
       const g = this.tileGroup(t, info);
       g.position.copy(hexToWorld(t.q, t.r));
       this.board.add(g);
@@ -1056,7 +1233,7 @@ export class View {
       } else if (animate) {
         this.drop(g);
       }
-      this.views.set(k, { group: g, vis, building: t.building, camp: t.camp });
+      this.views.set(k, { group: g, vis, slab, building: t.building, camp: t.camp });
     }
     for (const [k, v] of this.views) {
       if (!seen.has(k)) {

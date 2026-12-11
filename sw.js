@@ -12,7 +12,7 @@ const BUILD = '__BUILD__';            // replaced with the commit id when deploy
 const CACHE = `opendorf-${BUILD}`;
 const CORE = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'achievements.json', 'js/main.js',
-  'js/view.js', 'js/rules.js', 'js/tiles.js', 'js/geojson.js', 'js/geo.js', 'js/saves.js',
+  'js/view.js', 'js/shore.js', 'js/rules.js', 'js/tiles.js', 'js/geojson.js', 'js/geo.js', 'js/saves.js',
   'js/net.js', 'js/wavedash.js', 'js/install.js', 'vendor/three.module.min.js',
   'vendor/jsm/loaders/GLTFLoader.js', 'vendor/jsm/utils/BufferGeometryUtils.js',
   'vendor/openachievements/openachievements.js', 'vendor/openachievements/openachievements.wasm',

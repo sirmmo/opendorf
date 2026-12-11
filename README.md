@@ -19,8 +19,9 @@ next start with a connection.
 ## How it plays
 
 1. **Lay tiles** next to your realm. Roads and rivers must carry on, and a beach must run on
-   into more beach or open water (edges and corners both have to agree). Land may meet the sea
-   as a low cliff, and rivers may flow into the sea. You see where the current tile fits, and
+   into more beach or open water (edges and corners both have to agree). A coast's water side
+   meets only more water, but the open sea takes any land beside it, laying a beach along that
+   side, and a river may flow into it through a river mouth. You see where the current tile fits, and
    how much renown it would earn, before you lay it.
 2. **Houses put their land to work.** A house next to a forest becomes a lumbermill, next to
    fields a windmill, by a river a watermill, under a mountain a mine, by the sea a
@@ -38,8 +39,9 @@ next start with a connection.
    - **Churchyard.** Once a village has its church, the free meadow beside the village nearest
      the church is laid out as its churchyard (+5, one per village).
 4. **Hills, marsh and bridges.** Hills (about one tile in 25) are plain land, like forest or
-   mountain. Marsh (about one in 40) may only be laid where it touches a river or the sea: a
-   neighbour carrying a river (fords and bridges too) or sea (open water or coast). A marsh of
+   mountain. Marsh (about one in 40) may only be laid where it touches water: a neighbour
+   carrying a river (fords and bridges too) or sea (open water or coast), or more marsh, so a
+   marsh can spread inland from the water's edge. A marsh of
    six tiles draws a **Witch's hut** (+20, once per marsh), which stands on the marsh itself,
    on the marsh tile with the most marsh around it, so it never takes a house. A **bridge**
    (rare: about one tile in 250) carries a road square across a straight river: the road runs
@@ -219,6 +221,7 @@ python3 -m http.server 8000      # then open http://localhost:8000
 npm test                          # rules tests (Node 20+)
 docker run --rm -v $PWD:/w -w /w node:22-slim npm test   # the same, with an old Node on the host
 node tools/balance.mjs 1 2 3      # greedy games per seed: length, score, buildings
+node tools/stalls.mjs 40          # how often each kind of tile has nowhere to go, over greedy games
 ```
 
 | Path | What |
@@ -228,18 +231,39 @@ node tools/balance.mjs 1 2 3      # greedy games per seed: length, score, buildi
 | `js/saves.js` | Save slots: the normal realm, the sandbox and a game together on one device |
 | `js/net.js` | The line to the Lilienstern game server for online games |
 | `js/view.js` | three.js board, ghost tile, spots, construction animation, hand thumbnails |
+| `js/shore.js` | Where the open sea meets land: the beach or river mouth a sea tile lays along each side that meets land or a river, and the measuring of tile edges that makes every join meet without a step |
 | `js/geojson.js`, `js/geo.js` | GeoJSON export: projection and merging tiles into outlines |
 | `js/main.js` | Input, HUD, saving, undo, map download, achievements; playing together (setup, curtain, online room) |
 | `manifest.webmanifest`, `sw.js`, `icons/`, `js/install.js` | Installing as an app and playing offline: the service worker caches the game (code network first, models cache first), registered only in the top window over http(s); the Pages workflow stamps it with the commit, and the Wavedash and itch.io builds leave it out |
 | `achievements.json`, `vendor/openachievements/` | Achievements and stats; the openachievements browser host and its `.wasm` |
 | `tools/edges.py`, `tools/heights.py` | Measure which tile edges carry road, river or sea, and the height of each corner, from the KayKit meshes |
+| `tools/stalls.mjs` | Greedy solo games: for each kind of tile, how often it has no legal spot, and how often the tile in hand has to be thrown away |
 | `models/` | The subset of the KayKit packs the game uses (glTF + each pack's shared texture); `models/ruins/` the Quaternius ruins pieces (GLB, flat colours); `models/nature/` and `models/graveyard/` the Kenney pieces (GLB; the Graveyard Kit with its own `Textures/colormap.png`) |
 
 The rules never touch the DOM or three.js, so the tests and the balance script run them
 directly in Node. `tests/solo.test.mjs` checks that solo realms still deal, play and score
-exactly as they did before playing together came in, against games recorded then
-(`tests/fixtures/solo-before-multiplayer.json`); `tests/together.test.mjs` covers turns, the rival
-renown, private charters, the turn that runs out, replaying an online move list and saves.
+exactly as recorded (`tests/fixtures/solo-games.json`, the games of
+`tests/fixtures/solo-before-multiplayer.json` recorded again when the shore rules changed which
+tiles may touch), and that a save from before playing together goes on to the same end;
+`tests/together.test.mjs` covers turns, the rival renown, private charters, the turn that runs
+out, replaying an online move list and saves. `tests/shore.test.mjs` measures the meshes
+(`tests/meshes.mjs` reads them): every pair of tiles the rules let touch, the corners where the
+sea meets land and whole realms laid by the rules must meet without a step.
+
+### Where tiles meet
+
+The KayKit tiles are slabs: grass at 0 with its rim bevelled to -0.05, rivers at -0.10, the sea
+at -0.20, and walls down to -1. A coast tile's land edge next to its water is a half beach (grass
+for half its length, then sand sloping to the water at the corner), the same on every coast
+variant, so coasts join each other cleanly as long as a beach meets a beach (the corner rule).
+What cannot join is the water side of a coast against land or a river (a step of 0.15 with a wall
+of grass or sand above the water), so the rules refuse it; the open sea, which takes land and
+rivers, is not drawn from its mesh but laid by `js/shore.js` from its neighbours: along a side
+that meets land its surface starts at the land's own edge, height for height, and runs down to
+the water as a beach (a river mouth where a river comes in), carrying straight on round the
+corners to meet the next sea tile's beach in a mitre. Where two tiles join, the walls between
+them are drawn in the colour of the ground above them (so no seam line or gap shows); at the
+edge of the realm, and against an old realm's cliff, they stay walls.
 
 ## Credits
 
