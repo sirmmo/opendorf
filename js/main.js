@@ -761,7 +761,7 @@ function showInn(t) {
 // the realm's museum in Wunderkammer. Both live on ingmmo.com, where the digs' finds are kept for
 // the museum. On Wavedash (another site) they open there all the same; the way back is the tab.
 const onWavedash = () => !!window.Wavedash;
-// Opening a dig or the museum: one-off achievements (not in games together, as the map download).
+// Opening a dig, a mine or the museum: one-off achievements (not in games together, as the map download).
 const unlockOnce = (id) => { if (!together) window.openachievements?.unlock(id); };
 const backHere = () => (onWavedash() ? '' : location.href.split('#')[0]);
 const ELSEWHERE = ' On Wavedash it opens on ingmmo.com: come back to this tab when you are done.';
@@ -775,6 +775,17 @@ function showDig(t) {
   $('digLink').href = R.digLink(state, t, backHere());
   $('digNote').textContent = 'ArchaeoDig opens in a new tab, on ingmmo.com. What you find there is kept for this realm\'s museum (the Academy opens it in Wunderkammer).' + (onWavedash() ? ELSEWHERE : '');
   $('dig').hidden = false;
+}
+// A mine: a card to work it in Argentiera, its mountain from this realm and the land round it.
+function showMine(t) {
+  const m = R.mineOf(state, t);
+  if (!m) return;
+  const lie = !m.mountains ? 'the mountain behind it'
+    : `the ${m.mountains === 1 ? 'mountain' : `${m.mountains} mountains`} round it` + (m.peaks ? `, ${m.peaks === 1 ? 'one of them a high peak' : `${m.peaks} of them high peaks`}` : '');
+  $('mineText').textContent = `Carts of ore at the adit, and the galleries running on into ${lie}. Sink the shafts and follow the seams: the same mine always opens the same mountain.`;
+  $('mineLink').href = R.mineLink(state, t, backHere());
+  $('mineNote').textContent = 'Argentiera opens in a new tab, on ingmmo.com. The mountain\'s rock comes from this realm and its neighbours (more mountains and peaks, a deeper, harder massif), and the mine is kept in its own save slot there.' + (onWavedash() ? ELSEWHERE : '');
+  $('mine').hidden = false;
 }
 function showMuseum() {
   $('museumLink').href = R.museumLink(state, backHere());
@@ -795,6 +806,10 @@ function tap(c) {
   }
   if (t?.building === 'academy') {
     showMuseum();
+    return;
+  }
+  if (t?.building === 'mine') {
+    showMine(t);
     return;
   }
   if (t && (t.feature === 'ruins' || t.building === 'digsite' || t.base === 'water_wreck') && R.digOf(state, t)) {
@@ -959,9 +974,11 @@ $('bInnClose').onclick = () => { $('inn').hidden = true; };
 $('innLink').onclick = () => { $('inn').hidden = true; };
 $('bDigClose').onclick = () => { $('dig').hidden = true; };
 $('digLink').onclick = () => { $('dig').hidden = true; unlockOnce('EXCAVATOR'); };
+$('bMineClose').onclick = () => { $('mine').hidden = true; };
+$('mineLink').onclick = () => { $('mine').hidden = true; unlockOnce('PROSPECTOR'); };
 $('bMuseumClose').onclick = () => { $('museum').hidden = true; };
 $('museumLink').onclick = () => { $('museum').hidden = true; unlockOnce('CURATOR'); };
-for (const id of ['help', 'menu', 'dungeon', 'inn', 'dig', 'museum', 'together']) {
+for (const id of ['help', 'menu', 'dungeon', 'inn', 'dig', 'mine', 'museum', 'together']) {
   $(id).addEventListener('click', (e) => {
     if (e.target.id === id) $(id).hidden = true;
   });

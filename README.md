@@ -58,7 +58,13 @@ next start with a connection.
    [OpenDelve](https://ingmmo.com/opendelve/) with a dungeon seeded by the realm and the tile
    (`?seed=<realm seed>-<q>-<r>`). In the same way, click (or tap) a village's **tavern** to run it
    as an inn: it opens [OpenInn](https://ingmmo.com/openinn/play/?game=village-inn)'s village inn, The Wheatsheaf, with an inn
-   seeded by the realm and the tile.
+   seeded by the realm and the tile. And click (or tap) a **mine**: *Work the mine in Argentiera ↗*
+   opens [Argentiera](https://ingmmo.com/argentiera/), a historical mine-manager, in a new tab
+   (`?from=opendorf&seed=<realm seed>-<q>-<r>&name=Mine (q, r)&realm=…&realmName=…&mountains=<n>&peaks=<n>&back=…`).
+   The same mine always opens the same mountain; `mountains` counts the six tiles round the mine
+   with mountain land and `peaks` those that are high peaks (a mountain with four or more
+   mountains round it, drawn bare with snow on top): Argentiera makes a deeper, harder massif of
+   more of them, and keeps the mine in its own save slot there.
 7. **Ruins** of an older realm turn up now and then (about one tile in 30): broken arches,
    columns, walls and statues. A house next to ruins becomes a **dig site** (10): the first
    ruin tile feeds one, then every two more feed another. A village with a dig site and a
@@ -210,7 +216,7 @@ FeatureCollection. Each feature has a `layer` property:
 | `realm` | (Multi)Polygon | Outline of the whole realm |
 | `area` | (Multi)Polygon | Each forest, farmland, village, mountain range, ruins, hills, wetland (marsh), pasture and sea, merged (`kind`, `tiles`); a mixed tile gives each of its lands its own part of the tile |
 | `road`, `waterway` | MultiLineString | Each road and river network |
-| `building` | Point | Workshops, town buildings, the witch's hut, churchyards, harbours and houses (`building`, `name`); a tavern carries its OpenInn `url`, an Academy its Wunderkammer `url`, a dig site its ArchaeoDig `url` |
+| `building` | Point | Workshops, town buildings, the witch's hut, churchyards, harbours and houses (`building`, `name`); a tavern carries its OpenInn `url`, an Academy its Wunderkammer `url`, a dig site its ArchaeoDig `url`, a mine its Argentiera `url` |
 | `site` | Point | Camps, the dungeon mouth, ruins and wrecks (`site`: `bandit_camp`, `wolf_den`, `dungeon`, `ruins` or `wreck`; `name`; the dungeon's OpenDelve `url`, an excavation's ArchaeoDig `url`) |
 | `tile` | Polygon | Every tile: `q`, `r`, `base`, `model`, `rotation`, `edges`, `feature`, `feature2` (a mixed tile's second land), `building`, `camp`, `dungeon`, `order`; on a mixed tile `sides` (the land on each edge, 0 to 5); played together, `laid_by` (a player's name) |
 
@@ -239,7 +245,7 @@ somewhere else, open the game with `?origin=lon,lat` (for example `?origin=11.34
 
 ## Achievements
 
-Fifteen achievements (two of them secret) and five stats, listed in `achievements.json` at the
+Twenty achievements (five of them secret) and five stats, listed in `achievements.json` at the
 root. The trophy button (top right) or `L` shows them; an unlock shows a toast. They are kept and
 reported by the openachievements library (`vendor/openachievements/`: its browser host and
 WebAssembly core): saved in `localStorage` (`openachievements:opendorf`)
@@ -249,7 +255,8 @@ Only solo normal realms earn them: the sandbox counts nothing (but the map downl
 played together count nothing at all. `js/main.js`
 reports after every move (`tally`): the realm's tiles, buildings and charters as running totals,
 its renown as a best, the end of a realm, and one-off unlocks (castle, Academy, every trade, a
-river into the sea, the map download). What a realm has counted is kept in the save
+river into the sea, the map download). Opening a dig, the museum or a mine (Excavator, Curator,
+Prospector) unlocks one too, when the link is clicked. What a realm has counted is kept in the save
 (`state.ach`) and survives undo, so a move undone and made again is not counted twice.
 
 To add one: add it to `achievements.json` (with `stat` and `threshold` for a count, or none for

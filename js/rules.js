@@ -13,7 +13,7 @@
 
 import {
   BASES, BAG, BUILDINGS, FEATURES, WORKSHOPS, CIVIC, COMBOS, REACH, WITCH_MARSH, CAMPS, CLEARS_CAMPS, DUNGEON_MOUNTAIN,
-  DELVE_URL, INN_URL, DIG_URL, MUSEUM_URL, HARBOUR_VILLAGE, PASTURE_BONUS, REGROW, REGROW_PTS,
+  DELVE_URL, INN_URL, DIG_URL, MINE_URL, MUSEUM_URL, PEAK, HARBOUR_VILLAGE, PASTURE_BONUS, REGROW, REGROW_PTS,
   workshopsFor, compatible, cornersAgree, needsWater, ruinLayout, isMixKind,
 } from './tiles.js';
 
@@ -633,7 +633,7 @@ export function digOf(state, tile) {
   return { kind, name: `${DIG_KINDS[kind]} (${t.q}, ${t.r})`, seed: `${state.seed}-${t.q}-${t.r}`, q: t.q, r: t.r };
 }
 
-// What the realm is called in ArchaeoDig and Wunderkammer (its seed, which the links carry too).
+// What the realm is called in ArchaeoDig, Wunderkammer and Argentiera (its seed, which the links carry too).
 export const realmName = (state) => (isSandbox(state) ? `Sandbox realm ${state.seed.replace(/^sandbox-/, '')}` : `Realm ${state.seed}`);
 
 // ArchaeoDig, digging that site; `back` is the way back to this realm.
@@ -643,6 +643,39 @@ export function digLink(state, tile, back = '') {
   const p = new URLSearchParams({ from: 'opendorf', site: d.kind, seed: d.seed, name: d.name, realm: state.seed, realmName: realmName(state) });
   if (back) p.set('back', back);
   return `${DIG_URL}?${p}`;
+}
+
+// A high peak: a mountain with PEAK mountains or more round it (whole mountain tiles, as the view
+// draws them: bare, with snow on top).
+export function isPeak(state, tile) {
+  if (tile?.feature !== 'mountain') return false;
+  return neighbours(tile.q, tile.r).filter((n) => tileAt(state, n.q, n.r)?.feature === 'mountain').length >= PEAK;
+}
+
+// What working a mine in Argentiera works (or null: the tile is not a mine): the mountain behind
+// it, seeded by the realm and the mine's tile, so the same mine always opens the same mountain.
+// `mountains` counts the neighbours with mountain land, `peaks` those that are high peaks:
+// Argentiera makes a deeper, harder massif of more of them.
+export function mineOf(state, tile) {
+  if (tile?.building !== 'mine') return null;
+  const near = neighbours(tile.q, tile.r).map((n) => tileAt(state, n.q, n.r)).filter(Boolean);
+  return {
+    name: `${BUILDINGS.mine.name} (${tile.q}, ${tile.r})`, seed: `${state.seed}-${tile.q}-${tile.r}`, q: tile.q, r: tile.r,
+    mountains: near.filter((o) => hasFeature(o, 'mountain')).length,
+    peaks: near.filter((o) => isPeak(state, o)).length,
+  };
+}
+
+// Argentiera, working that mine; `back` is the way back to this realm.
+export function mineLink(state, tile, back = '') {
+  const m = mineOf(state, tile);
+  if (!m) return null;
+  const p = new URLSearchParams({
+    from: 'opendorf', seed: m.seed, name: m.name, realm: state.seed, realmName: realmName(state),
+    mountains: String(m.mountains), peaks: String(m.peaks),
+  });
+  if (back) p.set('back', back);
+  return `${MINE_URL}?${p}`;
 }
 
 // Wunderkammer, the realm's museum: the finds of the realm's digs are offered for its storeroom.

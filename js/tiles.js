@@ -320,6 +320,10 @@ export const INN_URL = 'https://ingmmo.com/openinn/play/?game=village-inn';
 // games live on ingmmo.com, where they share what the digs found.
 export const DIG_URL = 'https://ingmmo.com/archaeodig/';
 
+// A mine can be worked in Argentiera, a mine-manager on ingmmo.com: its mountain is seeded by the
+// realm and the mine's tile, and made deeper and harder by the mountains and high peaks round it.
+export const MINE_URL = 'https://ingmmo.com/argentiera/';
+
 // Which of the view's ruin layouts a ruins tile shows (0 an arch, 1 a colonnade, 2 the corner of a
 // hall, 3 a statue between columns): the first draw of the tile's own generator, as the view
 // makes it, so the rules can tell what the ruins look like.

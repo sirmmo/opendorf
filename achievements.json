@@ -36,7 +36,8 @@
     { "id": "WALLED_TOWN", "title": "Walled Town", "description": "Raise walls round a village of twelve." },
     { "id": "SAFE_HARBOUR", "title": "Safe Harbour", "description": "Build a harbour on a coast beside a village." },
     { "id": "EXCAVATOR", "title": "Excavator", "description": "Open an excavation of your realm's ruins (or a wreck) in ArchaeoDig.", "secret": true },
-    { "id": "CURATOR", "title": "Curator", "description": "Open your Academy's museum in Wunderkammer.", "secret": true }
+    { "id": "CURATOR", "title": "Curator", "description": "Open your Academy's museum in Wunderkammer.", "secret": true },
+    { "id": "PROSPECTOR", "title": "Prospector", "description": "Open a mine in Argentiera.", "secret": true }
   ],
   "platforms": {
     "wavedash": { "game_id": "j97dha4t7tn1hf1sqpsnwtcgm58jxnnp" },

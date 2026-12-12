@@ -1,12 +1,12 @@
 // Town walls, pastures, harbours, the sea's islands, reefs and wrecks, high peaks, the woods felled
-// and grown back, and the links to ArchaeoDig and Wunderkammer.
+// and grown back, and the links to ArchaeoDig, Wunderkammer and Argentiera.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newGame, place, canPlace, key, groups, digOf, digLink, museumLink, realmName, DIG_KINDS,
+  newGame, place, canPlace, key, groups, digOf, digLink, museumLink, realmName, DIG_KINDS, mineOf, mineLink, isPeak,
 } from '../js/rules.js';
 import {
-  BASES, BAG, PALETTE, BUILDINGS, CIVIC, FEATURES, tileName, ruinLayout, REGROW, REGROW_PTS, PASTURE_BONUS, HARBOUR_VILLAGE,
+  BASES, BAG, PALETTE, BUILDINGS, CIVIC, FEATURES, tileName, ruinLayout, REGROW, REGROW_PTS, PASTURE_BONUS, HARBOUR_VILLAGE, PEAK,
 } from '../js/tiles.js';
 
 function handGame(seed) {
@@ -161,6 +161,63 @@ test('ruins, dig sites and wrecks open an excavation, its kind from the ruins an
   assert.equal(m.origin + m.pathname, 'https://ingmmo.com/wunderkammer/');
   assert.equal(m.searchParams.get('realm'), 'digs');
   assert.equal(m.searchParams.get('from'), 'opendorf');
+});
+
+test('a mine opens its mountain in Argentiera, deeper for the mountains and high peaks round it', () => {
+  const { s, put } = handGame('ores');
+  const mine = put(0, 0, 'village', { building: 'mine' });
+  assert.deepEqual(mineOf(s, mine), { name: 'Mine (0, 0)', seed: 'ores-0-0', q: 0, r: 0, mountains: 0, peaks: 0 });
+  // Not a mine: plain houses, a mountain, another building.
+  assert.equal(mineOf(s, put(5, 5, 'village')), null);
+  assert.equal(mineOf(s, put(6, 5, 'mountain')), null);
+  assert.equal(mineOf(s, put(7, 5, 'village', { building: 'tavern' })), null);
+  assert.equal(mineLink(s, put(8, 5, 'forest')), null);
+  // Mountains round the mine: (1,0) and (0,1) beside it, a mixed tile with mountain land counts too.
+  const a = put(1, 0, 'mountain');
+  put(0, 1, 'mountain');
+  put(-1, 0, 'forest', { mix: 'mountain', split: 3 });
+  assert.equal(mineOf(s, mine).mountains, 3);
+  assert.equal(mineOf(s, mine).peaks, 0);
+  // (1,0) becomes a high peak with PEAK whole mountains round it (the mine's own tile is not one).
+  assert.equal(PEAK, 4);
+  put(2, 0, 'mountain');
+  put(2, -1, 'mountain');
+  assert.equal(isPeak(s, a), false, 'three mountains round it: not yet');
+  put(1, -1, 'mountain');
+  assert.equal(isPeak(s, a), true);
+  const m = mineOf(s, mine);
+  assert.equal(m.mountains, 4, '(1,-1) is beside the mine too');
+  assert.equal(m.peaks, 1);
+  assert.equal(isPeak(s, mine), false);
+  // The link: everything Argentiera needs, and the way back.
+  const u = new URL(mineLink(s, mine, 'https://ingmmo.com/opendorf/?mode=sandbox'));
+  assert.equal(u.origin + u.pathname, 'https://ingmmo.com/argentiera/');
+  assert.deepEqual([...u.searchParams.keys()].sort(), ['back', 'from', 'mountains', 'name', 'peaks', 'realm', 'realmName', 'seed']);
+  assert.equal(u.searchParams.get('from'), 'opendorf');
+  assert.equal(u.searchParams.get('seed'), 'ores-0-0');
+  assert.equal(u.searchParams.get('name'), 'Mine (0, 0)');
+  assert.equal(u.searchParams.get('realm'), 'ores');
+  assert.equal(u.searchParams.get('realmName'), realmName(s));
+  assert.equal(u.searchParams.get('mountains'), '4');
+  assert.equal(u.searchParams.get('peaks'), '1');
+  assert.equal(u.searchParams.get('back'), 'https://ingmmo.com/opendorf/?mode=sandbox');
+  assert.equal(new URL(mineLink(s, mine)).searchParams.has('back'), false, 'no way back on Wavedash');
+  // The same mine always gives the same mountain; another mine another one.
+  assert.equal(new URL(mineLink(s, mine)).searchParams.get('seed'), mineOf(s, mine).seed);
+  assert.equal(mineOf(s, s.tiles[key(0, 0)]).seed, 'ores-0-0');
+  assert.equal(mineOf(s, put(-3, 3, 'village', { building: 'mine' })).seed, 'ores--3-3');
+});
+
+test('a mine raised in play links to Argentiera', () => {
+  const { s, lay } = handGame('rise');
+  // The realm's first village, at (0, 0), puts a mountain beside it to work.
+  const ev = lay(1, 0, 'mountain');
+  assert.ok(builds(ev).includes('mine'));
+  const mine = Object.values(s.tiles).find((t) => t.building === 'mine');
+  const m = mineOf(s, mine);
+  assert.equal(m.mountains, 1);
+  assert.equal(m.seed, `rise-${mine.q}-${mine.r}`);
+  assert.match(mineLink(s, mine), /^https:\/\/ingmmo\.com\/argentiera\/\?from=opendorf&/);
 });
 
 test('the same ruin always looks the same and digs the same history', () => {

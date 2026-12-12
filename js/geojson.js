@@ -6,7 +6,7 @@
 // `metersPerUnit` metres (default 50, so a tile is 100 m across).
 
 import { BASES, BUILDINGS, CAMPS } from './tiles.js';
-import { DIRS, dungeonLink, innLink, digLink, digOf, museumLink, edgeAt, featureAt, groups, key } from './rules.js';
+import { DIRS, dungeonLink, innLink, digLink, digOf, mineLink, museumLink, edgeAt, featureAt, groups, key } from './rules.js';
 import { projector, dissolve, polygonGeometry, feature } from './geo.js';
 
 const SQ3 = Math.sqrt(3);
@@ -88,6 +88,7 @@ export function toGeoJSON(state, { origin = [0, 0], metersPerUnit = 50 } = {}) {
         ...(t.building === 'tavern' ? { url: innLink(state, t) } : {}),
         ...(t.building === 'academy' ? { url: museumLink(state) } : {}),
         ...(t.building === 'digsite' && digLink(state, t) ? { url: digLink(state, t) } : {}),
+        ...(t.building === 'mine' ? { url: mineLink(state, t) } : {}),
       }));
     } else if (t.feature === 'village') {
       features.push(feature({ type: 'Point', coordinates: project(center(t)) }, { layer: 'building', building: 'houses', name: 'Houses', q: t.q, r: t.r }));
