@@ -95,15 +95,27 @@ next start with a connection.
    - A mountain with four mountains round it is a **high peak**, bare and snowy.
    - A **lumbermill** fells a forest tile beside it: stumps and logs, then saplings. Twelve
      moves later the woods have grown back (+2) and the mill fells the next.
-9. **Royal charters** set three goals at a time (a forest of 8, a road across 6 tiles, a
+9. **Mixed tiles.** Now and then (about one tile in 35, two or three a realm) a tile is half
+   village: houses on one, two or three of its sides, and a wood or fields on the rest. A mixed tile
+   is a whole tile of *both* its lands: it counts one towards the village it joins and one towards
+   the wood (or the fields) it joins, for their size, their buildings and the royal charters, and
+   its houses are houses like any others (a house beside its own wood is a fine lumbermill). It
+   joins each land through the sides that show it, so turn it to face its village towards the
+   village and its wood towards the wood; one run of sides can even join two woods into one.
+   Tiles still go anywhere their edges fit: a plain forest beside a plain village is as legal as
+   ever, and counts only for its own land. Town buildings go up on whole village tiles while there
+   is one free, a lumbermill never fells a mixed tile's wood, and town walls run round the village's
+   own sides, crossing a mixed tile between its houses and its wood.
+10. **Royal charters** set three goals at a time (a forest of 8, a road across 6 tiles, a
    second windmill, a quarry…). While a camp stands, a charter may ask you to clear it.
-10. **Tiles run out.** You start with 40. Every building and every charter brings more. When
+11. **Tiles run out.** You start with 40. Every building and every charter brings more. When
    the last tile is laid, the realm is complete.
-11. **Play together**, two to four of you, on one device or online: build one *shared realm*,
+12. **Play together**, two to four of you, on one device or online: build one *shared realm*,
     or play *rival lords* on one map. See [Playing together](#playing-together).
 
-Renown per tile: +1 for each neighbour, +2 for each neighbour with the same land, +2 for each
-road or river joined, +1 for each stretch of sea joined. Buildings and charters add their own.
+Renown per tile: +1 for each neighbour, +2 for each neighbour with the same land (on a mixed tile,
+where the sides that touch show the same land), +2 for each road or river joined, +1 for each
+stretch of sea joined. Buildings and charters add their own.
 
 Every realm has a seed. The same seed always deals the same tiles, so you can share a realm
 (menu → *Copy link to this realm*) or play *Today's realm*. The game saves itself after every
@@ -111,7 +123,8 @@ move; the last move can be undone.
 
 **Sandbox.** Menu → *Sandbox (choose every tile)* opens a realm where you pick each tile
 yourself from a palette of every tile there is: each kind of land (forest, field, village,
-meadow, mountain, ruins, hills, marsh, plain grass), every road and river shape, fords, the
+meadow, mountain, ruins, hills, marsh, pasture, the mixed village-and-forest and village-and-fields
+tiles with houses on one, two or three sides, plain grass), every road and river shape, fords, the
 bridge, open sea and coasts. The
 tile you pick stays in hand until you pick another. Fitting, renown, buildings and charters
 work as in the normal game, but the tiles never run out and the realm never ends. The sandbox
@@ -187,11 +200,11 @@ FeatureCollection. Each feature has a `layer` property:
 | `layer` | Geometry | What |
 | --- | --- | --- |
 | `realm` | (Multi)Polygon | Outline of the whole realm |
-| `area` | (Multi)Polygon | Each forest, farmland, village, mountain range, ruins, hills, wetland (marsh), pasture and sea, merged (`kind`, `tiles`) |
+| `area` | (Multi)Polygon | Each forest, farmland, village, mountain range, ruins, hills, wetland (marsh), pasture and sea, merged (`kind`, `tiles`); a mixed tile gives each of its lands its own part of the tile |
 | `road`, `waterway` | MultiLineString | Each road and river network |
 | `building` | Point | Workshops, town buildings, the witch's hut, churchyards, harbours and houses (`building`, `name`); a tavern carries its OpenInn `url`, an Academy its Wunderkammer `url`, a dig site its ArchaeoDig `url` |
 | `site` | Point | Camps, the dungeon mouth, ruins and wrecks (`site`: `bandit_camp`, `wolf_den`, `dungeon`, `ruins` or `wreck`; `name`; the dungeon's OpenDelve `url`, an excavation's ArchaeoDig `url`) |
-| `tile` | Polygon | Every tile: `q`, `r`, `base`, `model`, `rotation`, `edges`, `feature`, `building`, `camp`, `dungeon`, `order`; played together, `laid_by` (a player's name) |
+| `tile` | Polygon | Every tile: `q`, `r`, `base`, `model`, `rotation`, `edges`, `feature`, `feature2` (a mixed tile's second land), `building`, `camp`, `dungeon`, `order`; on a mixed tile `sides` (the land on each edge, 0 to 5); played together, `laid_by` (a player's name) |
 
 Building ids: `lumbermill`, `windmill`, `watermill`, `mine`, `watchtower`, `quarry`, `herbgarden`,
 `digsite`, `well`, `tavern`, `market`, `church`, `castle`, `blacksmith`, `barracks`, `archery`,
@@ -250,7 +263,8 @@ Plain HTML, CSS and JavaScript modules. No build step and no dependencies at run
 python3 -m http.server 8000      # then open http://localhost:8000
 npm test                          # rules tests (Node 20+)
 docker run --rm -v $PWD:/w -w /w node:22-slim npm test   # the same, with an old Node on the host
-node tools/balance.mjs 1 2 3      # greedy games per seed: length, score, buildings
+node tools/balance.mjs 1 2 3      # greedy games per seed: length, score, buildings, then the means
+node tools/balance.mjs -n 60      # the means over seeds 1 to 60 (renown, moves, buildings, mixed tiles, biggest lands)
 node tools/stalls.mjs 40          # how often each kind of tile has nowhere to go, over greedy games
 ```
 

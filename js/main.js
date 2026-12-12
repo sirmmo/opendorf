@@ -251,7 +251,7 @@ function spotList() {
 
 function previewAt(q, r, rot) {
   const p = state.queue[0];
-  const k = `${state.turn}|${state.current}|${p.base}|${p.feature}|${p.v}|${q}|${r}|${rot}`;
+  const k = `${state.turn}|${state.current}|${p.base}|${p.feature}|${p.mix}|${p.split}|${p.v}|${q}|${r}|${rot}`;
   if (previewCache.k !== k) previewCache = { k, v: R.preview(state, q, r, rot) };
   return previewCache.v;
 }
@@ -433,7 +433,7 @@ const toggleAchievements = () => window.openachievements?.toggleList();
 let paletteTab = null;
 let paletteBuilt = false;
 
-const sameKind = (a, b) => a.base === b.base && (a.feature || null) === (b.feature || null);
+const sameKind = R.sameKind;
 const GROUP_LABELS = { land: 'Land', road: 'Roads', river: 'Rivers', sea: 'Sea' };
 
 // One button per tile kind, with a thumbnail drawn once by the hand's thumbnail renderer.
@@ -457,7 +457,8 @@ function buildPalette() {
     const c = document.createElement('canvas');
     c.width = c.height = 96;
     b.appendChild(c);
-    view.thumbs.draw(c, { base: kind.base, feature: kind.feature, v: 3 + i }, 0);
+    const { group, ...tile } = kind;
+    view.thumbs.draw(c, { ...tile, v: 3 + i }, 0);
     b.onclick = () => chooseTile(kind);
     $('palGrid').appendChild(b);
   });

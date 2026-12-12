@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/jsm/loaders/GLTFLoader.js';
 import { BANNERS, BASES, BUILDINGS, PEAK, REGROW, RUIN_LAYOUT_COUNT, ruinLayout } from './tiles.js';
-import { edgeAt, fits, groups, key, neighbours, tileAt } from './rules.js';
+import { edgeAt, featureAt, fits, groups, hasFeature, key, neighbours, tileAt } from './rules.js';
 import { BOTTOM, SEA, edgeProfile, riverShade, seaGeometry, seaHeight, seaSides } from './shore.js';
 
 const SQ3 = Math.sqrt(3);
@@ -16,9 +16,13 @@ const STEP = Math.PI / 3;
 // so neighbouring fields read as one; elsewhere it tucks in under the model's own rim.
 const BED_HEIGHT = 0.2;
 const BED_INSET = 0.1;
+const BED_BANK = 0.16; // how wide the bank is where a mixed tile's fields meet its village
 const bedGeos = new Map();
-function fieldBed(mask) {
-  if (bedGeos.has(mask)) return bedGeos.get(mask);
+// `split`: on a mixed tile, the bed covers only the fields' part: from the middle out to the
+// corners of its sides (the village keeps sides 0 to split-1).
+function fieldBed(mask, split = 0) {
+  const key = mask + '/' + split;
+  if (bedGeos.has(key)) return bedGeos.get(key);
   const inset = (k) => (mask & (1 << k) ? 0 : BED_INSET);
   const corner = (c) => {
     const a = c * STEP;
@@ -31,11 +35,33 @@ function fieldBed(mask) {
   const pts = [0, 1, 2, 3, 4, 5].map(corner);
   const top = [];
   const side = [];
+  // Side c runs from corner c-1 to corner c. A mixed tile's bed lies only on its fields' sides,
+  // and slopes down to the grass in a low bank where it meets the village (each triangle cut
+  // finely enough for the bank to curve).
+  const K = split ? 8 : 1;
+  const height = (x, z) => {
+    if (!split) return BED_HEIGHT;
+    const { d0, d1 } = splitRays(split);
+    const d = Math.max(-(d0[0] * z - d0[1] * x), -(x * d1[1] - z * d1[0]));
+    const k = Math.min(1, Math.max(0, d / BED_BANK));
+    return 0.01 + (BED_HEIGHT - 0.01) * k * k * (3 - 2 * k);
+  };
+  const at = (x, z) => [x, height(x, z), z];
   for (let c = 0; c < 6; c++) {
+    if (c < split) continue;
     const [x1, z1] = pts[(c + 5) % 6];
     const [x2, z2] = pts[c];
-    top.push(0, BED_HEIGHT, 0, x2, BED_HEIGHT, z2, x1, BED_HEIGHT, z1);
-    side.push(x1, BED_HEIGHT, z1, x2, BED_HEIGHT, z2, x2, 0.01, z2, x1, BED_HEIGHT, z1, x2, 0.01, z2, x1, 0.01, z1);
+    // The triangle (middle, corner c, corner c-1), cut into K*K smaller ones.
+    const P = (i, j) => at((x2 * (i - j) + x1 * j) / K, (z2 * (i - j) + z1 * j) / K);
+    for (let i = 0; i < K; i++) {
+      for (let j = 0; j <= i; j++) {
+        top.push(...P(i, j), ...P(i + 1, j), ...P(i + 1, j + 1));
+        if (j < i) top.push(...P(i, j), ...P(i + 1, j + 1), ...P(i, j + 1));
+      }
+    }
+    const h1 = height(x1, z1);
+    const h2 = height(x2, z2);
+    side.push(x1, h1, z1, x2, h2, z2, x2, 0.01, z2, x1, h1, z1, x2, 0.01, z2, x1, 0.01, z1);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([...top, ...side], 3));
@@ -49,6 +75,128 @@ const bedMats = [
   new THREE.MeshStandardMaterial({ color: 0xe6b555, roughness: 0.9, side: THREE.DoubleSide }),
   new THREE.MeshStandardMaterial({ color: 0xb9823c, roughness: 0.9, side: THREE.DoubleSide }),
 ];
+
+// ---------- mixed tiles ----------
+
+// A mixed tile's village lies on its own sides 0 to n-1, the other land on the rest: the hexagon
+// is cut along two rays from its centre, to corner 5 (at -30 degrees) and to corner n-1 (at
+// 60(n-1)+30). The village's part is a wedge of n sixths, never more than half the tile, so it is
+// convex: points p with cross(d0, p) >= 0 and cross(p, d1) >= 0.
+const dir = (a) => [Math.cos(a), Math.sin(a)];
+// `off`: the angle the model is turned by within the tile (its frame's rays are turned back).
+function splitRays(n, off = 0) {
+  return { d0: dir(-Math.PI / 6 - off), d1: dir((n - 1) * STEP + Math.PI / 6 - off) };
+}
+// Is (x, z) inside the village's wedge, at least `m` from its edges (`part` 'village'), or in the
+// other land's part, at least `m` from the village's ('other')?
+function inPart(x, z, n, part, m = 0, off = 0) {
+  const { d0, d1 } = splitRays(n, off);
+  const a = d0[0] * z - d0[1] * x;
+  const b = x * d1[1] - z * d1[0];
+  return part === 'village' ? a >= m && b >= m : a <= -m || b <= -m;
+}
+// The middle of the village's run (its own angle), and of the other land's, opposite.
+const villageMid = (n) => ((n - 1) / 2) * STEP;
+
+// Clipping a model to one part of a mixed tile. Small separate pieces (a tree, a sheaf) are kept
+// or dropped whole, by the middle of their footprint; a large piece (the ground of a field) is cut
+// exactly along the line, so its edge runs straight beside the village.
+function clipConvex(poly, a, b, c) {
+  // Keeps the part of polygon `poly` (points [x, y, z, u, v]) where a*x + b*z + c >= 0.
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    const fp = a * p[0] + b * p[2] + c;
+    const fq = a * q[0] + b * q[2] + c;
+    if (fp >= 0) out.push(p);
+    if ((fp >= 0) !== (fq >= 0)) {
+      const t = fp / (fp - fq);
+      out.push(p.map((v, j) => v + (q[j] - v) * t));
+    }
+  }
+  return out;
+}
+function clipToPart(root, n, part, m, off = 0) {
+  const { d0, d1 } = splitRays(n, off);
+  // Half-planes as [a, b, c]: a*x + b*z + c >= 0.
+  const A = [-d0[1], d0[0], -m]; // cross(d0, p) >= m
+  const B = [d1[1], -d1[0], -m]; // cross(p, d1) >= m
+  const notA = [d0[1], -d0[0], -m]; // cross(d0, p) <= -m
+  const notB = [-d1[1], d1[0], -m];
+  const notAm = [-d0[1], d0[0], m]; // cross(d0, p) >= -m (beside notA, without overlap)
+  // The village part is A and B; the other part is notA, or (not notA and notB).
+  const pieces = part === 'village' ? [[A, B]] : [[notA], [notAm, notB]];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const pos = g.attributes.position.array;
+    const uv = g.attributes.uv?.array;
+    const nor = g.attributes.normal?.array;
+    const tri = pos.length / 9;
+    // Connected pieces, by shared corners.
+    const parent = new Int32Array(tri).map((_, i) => i);
+    const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const seen = new Map();
+    for (let t = 0; t < tri; t++) {
+      for (let j = 0; j < 3; j++) {
+        const v = 3 * t + j;
+        const k = Math.round(pos[3 * v] * 1e4) + ',' + Math.round(pos[3 * v + 1] * 1e4) + ',' + Math.round(pos[3 * v + 2] * 1e4);
+        if (seen.has(k)) parent[find(t)] = find(seen.get(k));
+        else seen.set(k, t);
+      }
+    }
+    const box = new Map();
+    for (let t = 0; t < tri; t++) {
+      const r = find(t);
+      if (!box.has(r)) box.set(r, [Infinity, Infinity, -Infinity, -Infinity, Infinity, -Infinity]);
+      const bb = box.get(r);
+      for (let j = 0; j < 3; j++) {
+        const v = 3 * t + j;
+        bb[0] = Math.min(bb[0], pos[3 * v]); bb[1] = Math.min(bb[1], pos[3 * v + 2]);
+        bb[2] = Math.max(bb[2], pos[3 * v]); bb[3] = Math.max(bb[3], pos[3 * v + 2]);
+        bb[4] = Math.min(bb[4], pos[3 * v + 1]); bb[5] = Math.max(bb[5], pos[3 * v + 1]);
+      }
+    }
+    const P = [];
+    const U = [];
+    const N = [];
+    const emit = (poly) => {
+      for (let i = 1; i + 1 < poly.length; i++) {
+        for (const p of [poly[0], poly[i], poly[i + 1]]) {
+          P.push(p[0], p[1], p[2]);
+          if (uv) U.push(p[3], p[4]);
+          if (nor) N.push(p[5], p[6], p[7]);
+        }
+      }
+    };
+    for (let t = 0; t < tri; t++) {
+      const bb = box.get(find(t));
+      // Ground: wide and low. Anything standing (a tree, a clump of them) is never cut in two.
+      const big = (bb[2] - bb[0] > 0.6 || bb[3] - bb[1] > 0.6) && bb[5] - bb[4] < 0.4;
+      const poly = [0, 1, 2].map((j) => {
+        const v = 3 * t + j;
+        return [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2], uv ? uv[2 * v] : 0, uv ? uv[2 * v + 1] : 0,
+          nor ? nor[3 * v] : 0, nor ? nor[3 * v + 1] : 1, nor ? nor[3 * v + 2] : 0];
+      });
+      if (!big) {
+        if (inPart((bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2, n, part, m, off)) emit(poly);
+        continue;
+      }
+      for (const planes of pieces) {
+        let cut = poly;
+        for (const [a, b, c] of planes) if (cut.length >= 3) cut = clipConvex(cut, a, b, c);
+        if (cut.length >= 3) emit(cut);
+      }
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    if (uv) out.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    if (nor) out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    else out.computeVertexNormals();
+    o.geometry = out;
+  });
+}
 
 // ---------- joins between tiles ----------
 
@@ -883,8 +1031,8 @@ function pileTier(state, tile, sizes) {
 // Which neighbour a building should face: a road if it has one, else what feeds it.
 function facing(state, tile) {
   const source = {
-    lumbermill: (o) => o.feature === 'forest',
-    windmill: (o) => o.feature === 'field',
+    lumbermill: (o) => hasFeature(o, 'forest'),
+    windmill: (o) => hasFeature(o, 'field'),
     mine: (o) => o.feature === 'mountain',
     watermill: (o) => BASES[o.base].edges.includes('W'),
     watchtower: (o) => BASES[o.base].edges.includes('S'),
@@ -926,8 +1074,80 @@ function mouthOf(state, tile) {
   return best;
 }
 
+// A mixed tile's other land: KayKit's wood or field, cut to its part of the tile (and kept `m`
+// from the village's), turned by a random sixth so no two look alike.
+function mixedLand(tile, R, m) {
+  const n = tile.split;
+  const k = Math.floor(R() * 6);
+  // (KayKit's A woods are single trees, so they can be thinned to the line one by one.)
+  const model = tile.mix === 'forest' ? `trees_A_${R() < 0.6 ? 'large' : 'medium'}` : 'building_grain';
+  const out = [{ m: `clip|${model}|${n}|other|${m}|${k}`, x: 0, z: 0, ry: -k * STEP }];
+  if (tile.mix === 'field') {
+    // A low hedge where the fields meet the houses: bushes along the two lines from the middle.
+    const { d0, d1 } = splitRays(n);
+    // On the village's side of each line, the side the bank faces.
+    const mid = dir(villageMid(n));
+    for (const d of [d0, d1]) {
+      const inward = [mid[0] - d[0] * (mid[0] * d[0] + mid[1] * d[1]), mid[1] - d[1] * (mid[0] * d[0] + mid[1] * d[1])];
+      const len = Math.hypot(...inward) || 1;
+      for (const t of [0.38, 0.62, 0.86]) {
+        const x = d[0] * t + (inward[0] / len) * 0.07;
+        const z = d[1] * t + (inward[1] / len) * 0.07;
+        out.push(nat(R() < 0.6 ? 'plant_bushSmall' : 'plant_bush', x, z, R() * TAU, 0.7 + R() * 0.2));
+      }
+    }
+  }
+  return out;
+}
+
+// A mixed tile's houses, in the village's wedge, facing the wood or the fields across the tile.
+function mixedHomes(tile, R) {
+  const n = tile.split;
+  const mid = villageMid(n);
+  // [angle, distance, scale] of each house, then a barrel or a crate by them.
+  const spots = n === 1 ? [[mid, 0.64, 0.62]]
+    : n === 2 ? [[mid - 0.56, 0.62, 0.58], [mid + 0.56, 0.62, 0.58]]
+      : [[mid - 0.9, 0.56, 0.68], [mid + 0.9, 0.56, 0.68]];
+  const out = [];
+  spots.forEach(([a, d, s], i) => {
+    const m = i === 1 || R() < 0.35 ? 'building_home_B_blue' : 'building_home_A_blue';
+    out.push({ m, x: Math.cos(a) * d, z: Math.sin(a) * d, ry: -Math.PI / 2 - a + (R() - 0.5) * 0.3, s });
+  });
+  // A barrel, a crate or a sack between them (or beside the one house).
+  const a = n === 1 ? mid + (R() < 0.5 ? -0.32 : 0.32) : mid;
+  const d = n === 1 ? 0.88 : n === 2 ? 0.8 : 0.66;
+  out.push({ m: ['barrel', 'crate_B_small', 'sack', 'crate_A_big'][Math.floor(R() * 4)], x: Math.cos(a) * d, z: Math.sin(a) * d, ry: R() * TAU });
+  return out;
+}
+
+// A building on a mixed tile stands in the village's part, smaller, facing out of the tile; the
+// wood or fields keep the rest, further from it.
+const MIXED_BUILDING = { 1: { d: 0.42, s: 0.62 }, 2: { d: 0.34, s: 0.7 }, 3: { d: 0.26, s: 0.78 } };
+function onMixed(list, tile) {
+  const { d, s } = MIXED_BUILDING[tile.split];
+  const mid = villageMid(tile.split);
+  const ox = Math.cos(mid) * d;
+  const oz = Math.sin(mid) * d;
+  return list.map((p) => ({
+    ...p,
+    x: p.x * s + ox,
+    z: p.z * s + oz,
+    y: (p.y || 0) * s,
+    s: Array.isArray(p.s) ? p.s.map((v) => v * s) : (p.s ?? 1) * s,
+  }));
+}
+
 // A list of {m, x, z, ry, s} placements on top of the tile, in tile space (unrotated).
 function decorate(tile, info) {
+  if (tile.mix) {
+    const R = prng(tile.v * 7919 + 13);
+    if (tile.building) {
+      // The building as on a whole tile (facing out of the village's side), moved into its part.
+      const own = decorate({ ...tile, mix: undefined, split: undefined, rot: 0 }, { ...info, facing: villageMid(tile.split) / STEP });
+      return [...onMixed(own, tile), ...mixedLand(tile, R, tile.mix === 'forest' ? 0.34 : 0.26)];
+    }
+    return [...mixedHomes(tile, R), ...mixedLand(tile, R, tile.mix === 'forest' ? 0.13 : BED_BANK)];
+  }
   const R = prng(tile.v * 7919 + 13);
   const out = [];
   const rot60 = () => Math.floor(R() * 6) * STEP;
@@ -1171,6 +1391,16 @@ function edgeworks(tile, info) {
       const c = j * STEP + STEP / 2;
       out.push({ m: 'building_tower_base_blue', x: Math.cos(c) * 1.0, z: Math.sin(c) * 1.0, ry: c, s: 0.3 });
     }
+    if (tile.mix) {
+      // A mixed tile: the walls cross it along the two lines between the village and its wood or
+      // fields, stone face out to them, from a tower at each corner to one in the middle.
+      const n = tile.split;
+      for (const [c, a] of [[-Math.PI / 6, -Math.PI / 6 + Math.PI], [(n - 1) * STEP + Math.PI / 6, (n - 1) * STEP + Math.PI / 6]]) {
+        out.push({ m: 'wall_straight', x: Math.cos(c) * 0.52, z: Math.sin(c) * 0.52, ry: -a, s: [0.5, 0.42, 0.32] });
+        out.push({ m: 'building_tower_base_blue', x: Math.cos(c) * 1.0, z: Math.sin(c) * 1.0, ry: c, s: 0.3 });
+      }
+      out.push({ m: 'building_tower_base_blue', x: 0, z: 0, ry: 0, s: 0.3 });
+    }
   }
   return out;
 }
@@ -1219,6 +1449,8 @@ function rimMaterial(hex, opacity = 0.8) {
 
 // The world corner a tile's flag stands in (the back left, so it hides as little as it can).
 const FLAG_AT = { x: -0.5, z: -0.6 };
+
+
 
 // ---------- the view ----------
 
@@ -1329,6 +1561,15 @@ export class View {
 
   // `du`: paint a blue KayKit model another banner colour (see teamGeometry).
   model(name, du = 0) {
+    // 'clip|<model>|<n>|<part>|<margin>|<k>': a model cut to one part of a mixed tile (see
+    // clipToPart), to be laid turned by k sixths (ry -k*60 degrees).
+    if (!this.templates[name] && name.startsWith('clip|')) {
+      const [, base, n, part, m, k] = name.split('|');
+      const root = this.templates[base].clone(true);
+      root.traverse((o) => { if (o.isMesh) o.geometry = o.geometry.clone(); });
+      clipToPart(root, Number(n), part, Number(m), Number(k) * STEP);
+      this.templates[name] = root;
+    }
     const t = this.templates[name];
     if (!t) throw new Error('missing model ' + name);
     const m = t.clone(true);
@@ -1443,12 +1684,12 @@ export class View {
       top.add(camp);
       g.userData.camp = camp;
     }
-    if (tile.feature === 'field') {
+    if (hasFeature(tile, 'field')) {
       // info.fields: bit k set when the neighbour across world edge k is a field.
       // The group turns by -rot, so local edge j faces world edge j + rot.
       let local = 0;
       for (let j = 0; j < 6; j++) if ((info.fields || 0) & (1 << ((j + tile.rot) % 6))) local |= 1 << j;
-      const bed = new THREE.Mesh(fieldBed(local), bedMats);
+      const bed = new THREE.Mesh(fieldBed(local, tile.mix ? tile.split : 0), bedMats);
       bed.receiveShadow = true;
       top.add(bed);
     }
@@ -1502,8 +1743,9 @@ export class View {
       if (this.banners?.rival && t.by !== undefined) info.banner = this.banners.colors[t.by];
       if (t.camp || t.dungeon) info.mouth = mouthOf(state, t);
       info.pile = t.building ? pileTier(state, t, sizes) : null;
-      if (t.feature === 'field') {
-        for (const n of neighbours(t.q, t.r)) if (tileAt(state, n.q, n.r)?.feature === 'field') info.fields |= 1 << n.k;
+      // Fields run on into the neighbour's where the sides that touch are both fields.
+      if (hasFeature(t, 'field')) {
+        for (let j = 0; j < 6; j++) if (near[j] && featureAt(t, j) === 'field' && featureAt(near[j], (j + 3) % 6) === 'field') info.fields |= 1 << j;
       }
       const fClass = t.feature === 'forest' ? (info.forest >= 5 ? 3 : info.forest >= 2 ? 2 : 1) : 0;
       // A road beside world edge j (roads never run into a village or a pasture, so a gate opens
@@ -1514,7 +1756,7 @@ export class View {
         let gate = -1;
         for (let j = 0; j < 6; j++) {
           if (near[j]?.feature !== 'pasture') open |= 1 << j;
-          if (gate < 0 && (near[j]?.feature === 'village' || roadIn(j))) gate = j;
+          if (gate < 0 && ((near[j] && featureAt(near[j], (j + 3) % 6) === 'village') || roadIn(j))) gate = j;
         }
         info.pastureOpen = toLocal(open, t.rot);
         info.pastureGate = gate < 0 ? -1 : (gate - t.rot + 6) % 6;
@@ -1522,8 +1764,11 @@ export class View {
       if (walled.has(k)) {
         let outer = 0;
         let gates = 0;
+        // Round the village's own sides only: a mixed tile's wood or fields lie outside the walls,
+        // which cross the tile between the two (see edgeworks).
         for (let j = 0; j < 6; j++) {
-          if (near[j]?.feature === 'village') continue;
+          if (featureAt(t, j) !== 'village') continue;
+          if (near[j] && featureAt(near[j], (j + 3) % 6) === 'village') continue;
           outer |= 1 << j;
           if (roadIn(j)) gates |= 1 << j;
         }
@@ -1532,7 +1777,7 @@ export class View {
       if (t.base === 'water' && t.v % 3 && harbours.some((h) => Math.max(Math.abs(h.q - t.q), Math.abs(h.r - t.r), Math.abs(h.q + h.r - t.q - t.r)) <= 2)) info.boat = true;
       if (t.feature === 'mountain') info.peak = near.filter((o) => o?.feature === 'mountain').length >= PEAK;
       if (t.cut !== undefined) info.cut = state.turn - t.cut < REGROW / 2 ? 1 : 2;
-      const vis = [t.base, t.rot, t.feature, t.building, fClass, info.facing, info.fields, info.pile, t.camp, t.dungeon, info.mouth, info.banner?.uv,
+      const vis = [t.base, t.rot, t.feature, t.mix, t.split, t.building, fClass, info.facing, info.fields, info.pile, t.camp, t.dungeon, info.mouth, info.banner?.uv,
         info.pastureOpen, info.pastureGate, info.walls && `${info.walls.outer}/${info.walls.gates}`, info.boat, info.peak, info.cut].join('|');
       const slab = this.slabKey(t, info);
       const cur = this.views.get(k);
