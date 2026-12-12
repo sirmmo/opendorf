@@ -921,6 +921,29 @@ function downloadGeo() {
   if (!together) window.openachievements?.unlock('CARTOGRAPHER');
 }
 $('bGeo').onclick = downloadGeo;
+
+// ---------- animations ----------
+
+// The board's small life (sails, smoke, boats, flags, fires, sheep, swaying trees): on unless
+// the system asks for reduced motion, or the player switched it (menu → Animations). Looks only:
+// the rules never see it.
+const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+function motionOn() {
+  const v = store.get('opendorf.motion');
+  if (v === 'on' || v === 'off') return v === 'on';
+  return !motionQuery?.matches;
+}
+function applyMotion() {
+  const on = motionOn();
+  view.setLife(on);
+  $('bMotion').textContent = `Animations: ${on ? 'on' : 'off'}`;
+  $('bMotion').setAttribute('aria-pressed', String(on));
+}
+$('bMotion').onclick = () => {
+  store.set('opendorf.motion', motionOn() ? 'off' : 'on');
+  applyMotion();
+};
+motionQuery?.addEventListener?.('change', applyMotion);
 $('bOverGeo').onclick = downloadGeo;
 $('bOverNew').onclick = () => startGame(randomSeed());
 $('bOverAgain').onclick = () => { $('over').hidden = true; openTogether(true); };
@@ -1507,6 +1530,7 @@ async function boot() {
   view.shift = view.shiftGoal;
   view.applyShift();
   if (!store.get('opendorf.seenHelp') && !join) $('help').hidden = false;
+  applyMotion();
   view.start();
   if (join) joinRoom(join, true);
   window.__opendorf = {

@@ -117,6 +117,14 @@ Renown per tile: +1 for each neighbour, +2 for each neighbour with the same land
 where the sides that touch show the same land), +2 for each road or river joined, +1 for each
 stretch of sea joined. Buildings and charters add their own.
 
+**Animations.** The realm lives a little: windmill sails and watermill wheels turn, the
+lumbermill's saw spins, smoke rises from chimneys and drifts with the wind, boats bob, banners
+flutter, camp fires flicker, the witch's brew glows, sheep turn as they graze and the trees sway.
+It is all for the eye (the rules never see it), only on the board (the tiles in hand, the
+palette and the tile you hold stay still), and it pauses while the tab is hidden. Menu →
+*Animations* switches it off and on; it starts off when the system asks for reduced motion. When
+frames get slow it thins out by itself (fewer smoking chimneys, no swaying).
+
 Every realm has a seed. The same seed always deals the same tiles, so you can share a realm
 (menu → *Copy link to this realm*) or play *Today's realm*. The game saves itself after every
 move; the last move can be undone.

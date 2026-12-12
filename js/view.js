@@ -1451,6 +1451,364 @@ function rimMaterial(hex, opacity = 0.8) {
 const FLAG_AT = { x: -0.5, z: -0.6 };
 
 
+// ---------- life ----------
+//
+// Small things moving, for the look of it only: the rules never see any of it. Windmill sails,
+// watermill wheels and the lumbermill's saw turn; smoke rises from chimneys and drifts with one
+// wind; boats bob, flags flutter, fires flicker, the witch's brew glows, sheep turn now and then,
+// and the trees sway a very little. Only what stands on the board moves (not the ghost or the
+// thumbnails), it all stops with the Animations switch, and the costly parts (smoke, swaying)
+// scale down when frames get slow.
+
+// Where the chimneys are on KayKit's buildings (the top of each stack, in the model's frame),
+// and which smoke dark from a forge.
+const CHIMNEYS = {
+  building_home_A_blue: [[0, 0.95, -0.35]],
+  building_home_B_blue: [[0.15, 1.3, -0.42]],
+  building_tavern_blue: [[-0.125, 1.42, 0.15], [-0.125, 1.42, -0.275]],
+  building_blacksmith_blue: [[0.22, 1.0, -0.13, 'forge']],
+};
+// Parts that turn: the node's name in KayKit's model, the axis and how fast (radians a second).
+const SPINNERS = {
+  building_windmill_top_fan_blue: ['z', 0.8],
+  building_watermill_wheel_blue: ['z', -1.0],
+  building_lumbermill_saw_blue: ['x', 5],
+};
+const SWAY = { time: { value: 0 }, amount: { value: 0.022 } };
+// Trees sway in the wind: their tops move, their feet stay put.
+const swayMats = new Map();
+function swaying(mat) {
+  if (!swayMats.has(mat.uuid)) {
+    const m = mat.clone();
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uSwayTime = SWAY.time;
+      sh.uniforms.uSway = SWAY.amount;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uSwayTime;\nuniform float uSway;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vec4 swayAt = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float swayH = max(transformed.y, 0.0);
+          float swayK = uSway * swayH * swayH;
+          transformed.x += swayK * sin(uSwayTime * 1.3 + swayAt.x * 0.7 + swayAt.z * 0.4 + transformed.z * 2.0);
+          transformed.z += swayK * 0.6 * sin(uSwayTime * 1.05 + swayAt.z * 0.9 + transformed.x * 2.0);`);
+    };
+    m.customProgramCacheKey = () => 'sway';
+    swayMats.set(mat.uuid, m);
+  }
+  return swayMats.get(mat.uuid);
+}
+
+// The flock of a pasture comes as one mesh: cut it into its sheep (each body with the legs under
+// it), each turning about its own middle.
+function splitFlock(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || o.userData.flock) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+    const pos = g.attributes.position.array;
+    const tri = pos.length / 9;
+    const parent = new Int32Array(tri).map((_, i) => i);
+    const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const seen = new Map();
+    for (let t = 0; t < tri; t++) {
+      for (let j = 0; j < 3; j++) {
+        const v = 3 * t + j;
+        const k = Math.round(pos[3 * v] * 1e4) + ',' + Math.round(pos[3 * v + 1] * 1e4) + ',' + Math.round(pos[3 * v + 2] * 1e4);
+        if (seen.has(k)) parent[find(t)] = find(seen.get(k));
+        else seen.set(k, t);
+      }
+    }
+    const parts = new Map();
+    for (let t = 0; t < tri; t++) {
+      const r = find(t);
+      if (!parts.has(r)) parts.set(r, { tris: [], x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+      const p = parts.get(r);
+      p.tris.push(t);
+      for (let j = 0; j < 3; j++) {
+        const v = 3 * t + j;
+        p.x0 = Math.min(p.x0, pos[3 * v]); p.x1 = Math.max(p.x1, pos[3 * v]);
+        p.z0 = Math.min(p.z0, pos[3 * v + 2]); p.z1 = Math.max(p.z1, pos[3 * v + 2]);
+      }
+    }
+    const list = [...parts.values()];
+    const bodies = list.filter((p) => p.tris.length >= 24);
+    if (bodies.length < 2) return;
+    const cx = (p) => (p.x0 + p.x1) / 2;
+    const cz = (p) => (p.z0 + p.z1) / 2;
+    for (const b of bodies) b.all = [...b.tris];
+    for (const p of list) {
+      if (bodies.includes(p)) continue;
+      let best = null;
+      for (const b of bodies) if (!best || Math.hypot(cx(p) - cx(b), cz(p) - cz(b)) < Math.hypot(cx(p) - cx(best), cz(p) - cz(best))) best = b;
+      best.all.push(...p.tris);
+    }
+    const group = new THREE.Group();
+    for (const b of bodies) {
+      const ox = cx(b);
+      const oz = cz(b);
+      const out = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(g.attributes)) {
+        const n = a.itemSize;
+        const arr = new Float32Array(b.all.length * 3 * n);
+        b.all.forEach((t, i) => {
+          for (let j = 0; j < 3; j++) for (let c = 0; c < n; c++) arr[(3 * i + j) * n + c] = a.array[(3 * t + j) * n + c];
+        });
+        if (name === 'position') for (let i = 0; i < arr.length; i += 3) { arr[i] -= ox; arr[i + 2] -= oz; }
+        out.setAttribute(name, new THREE.BufferAttribute(arr, n));
+      }
+      const m = new THREE.Mesh(out, o.material);
+      m.position.set(ox, 0, oz);
+      m.castShadow = o.castShadow;
+      m.receiveShadow = o.receiveShadow;
+      m.userData.sheep = true;
+      group.add(m);
+    }
+    o.userData.flock = true;
+    o.visible = false;
+    o.parent.add(group);
+    group.position.copy(o.position);
+    group.quaternion.copy(o.quaternion);
+    group.scale.copy(o.scale);
+  });
+}
+
+// Smoke: soft low-poly puffs, all in one instanced mesh, each fading in and out on its own.
+const PUFFS = 240;
+const puffMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, depthWrite: false, flatShading: true });
+puffMat.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float aFade;\nvarying float vFade;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = aFade;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying float vFade;')
+    .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= vFade;');
+};
+const SMOKE = {
+  house: { color: 0xf2f2ee, every: 0.7, size: 0.065, rise: 0.32, life: 3.6 },
+  forge: { color: 0x9a9a9a, every: 0.5, size: 0.07, rise: 0.38, life: 3.8 },
+  camp: { color: 0xd9d6cf, every: 0.7, size: 0.045, rise: 0.3, life: 3.0 },
+  brew: { color: 0xc8f0a8, every: 1.1, size: 0.035, rise: 0.2, life: 2.4 },
+};
+// How much the board may do at each level: 2 everything, 1 fewer chimneys and no swaying.
+const LIFE_LEVELS = { 2: { chimneys: 48, puffs: PUFFS, sway: true }, 1: { chimneys: 16, puffs: 96, sway: false } };
+
+class Life {
+  constructor(view) {
+    this.view = view;
+    this.on = true;
+    this.level = 2;
+    this.auto = true; // lower the level by itself when frames are slow
+    this.slow = 0;
+    this.fast = 0;
+    this.ema = 1 / 60;
+    this.items = { spin: [], bob: [], flag: [], flame: [], sheep: [], smoke: [] };
+    this.active = [];
+    this.refresh = 0;
+    this.mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), puffMat, PUFFS);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.fade = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS), 1);
+    this.fade.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.geometry.setAttribute('aFade', this.fade);
+    this.mesh.setColorAt(0, new THREE.Color(0xffffff));
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.renderOrder = 4;
+    view.scene.add(this.mesh);
+    // Each puff: x, y, z, vx, vy, vz, age, life, size.
+    this.puffs = new Float32Array(PUFFS * 9);
+    this.live = 0;
+    this.frustum = new THREE.Frustum();
+    this.m4 = new THREE.Matrix4();
+    this.v3 = new THREE.Vector3();
+    this.color = new THREE.Color();
+  }
+
+  // Marks what moves on a model just laid on a tile (`d` its placement).
+  tag(m, d) {
+    const c = CHIMNEYS[d.m];
+    if (c) {
+      for (const [x, y, z, kind] of c) {
+        const e = new THREE.Object3D();
+        e.position.set(x, y, z);
+        e.userData.life = { smoke: kind || 'house' };
+        m.add(e);
+      }
+    }
+    if (d.m === 'flame') {
+      m.userData.life = { flame: true };
+      const e = new THREE.Object3D();
+      e.position.set(0, 0.2, 0);
+      e.userData.life = { smoke: 'camp' };
+      m.add(e);
+    }
+    if (d.m === 'cauldron') {
+      const e = new THREE.Object3D();
+      e.position.set(0, 0.13, 0);
+      e.userData.life = { smoke: 'brew' };
+      m.add(e);
+    }
+    if (d.m.startsWith('pirate/boat') || d.m === 'pirate/ship-small') m.userData.life = { bob: true };
+    if (d.m === 'flag_blue') m.userData.life = { flag: true };
+    m.traverse((o) => {
+      if (SPINNERS[o.name]) o.userData.life = { spin: SPINNERS[o.name] };
+      if (o.userData.sheep) o.userData.life = { sheep: true };
+    });
+  }
+
+  // Finds everything that moves on the board (after the board changed).
+  collect() {
+    const it = { spin: [], bob: [], flag: [], flame: [], sheep: [], smoke: [] };
+    let n = 0;
+    this.view.board.traverse((o) => {
+      const l = o.userData.life;
+      if (!l) return;
+      const ph = (n++ * 2.39996) % TAU;
+      if (l.spin) it.spin.push({ o, axis: l.spin[0], speed: l.spin[1] * (0.85 + (ph / TAU) * 0.3) });
+      else if (l.bob) it.bob.push({ o, ph, y: o.position.y, rx: o.rotation.x, rz: o.rotation.z });
+      else if (l.flag) it.flag.push({ o, ph, ry: o.rotation.y });
+      else if (l.sheep) it.sheep.push({ o, ph, ry: o.rotation.y, goal: o.rotation.y, wait: 2 + (ph / TAU) * 8 });
+      if (l.flame) it.flame.push({ o, ph });
+      if (l.smoke) it.smoke.push({ o, kind: l.smoke, t: (ph / TAU) * SMOKE[l.smoke].every });
+    });
+    this.items = it;
+    this.refresh = 0;
+  }
+
+  set(on) {
+    this.on = on;
+    if (on) return;
+    // Everything back to where it stands still.
+    this.live = 0;
+    this.mesh.count = 0;
+    SWAY.amount.value = 0;
+    for (const b of this.items.bob) { b.o.position.y = b.y; b.o.rotation.x = b.rx; b.o.rotation.z = b.rz; }
+    for (const f of this.items.flag) f.o.rotation.y = f.ry;
+    for (const f of this.items.flame) f.o.scale.set(1, 1, 1);
+    for (const s of this.items.sheep) s.o.rotation.y = s.ry;
+    MAT.fire.emissiveIntensity = 1;
+    MAT.brew.emissiveIntensity = 1;
+    MAT.glow.emissiveIntensity = 1;
+  }
+
+  // Watches how long frames take, and lowers (or raises again) how much moves.
+  pace(dt) {
+    this.ema += (dt - this.ema) * 0.05;
+    if (!this.auto) return;
+    if (this.level === 2) {
+      this.slow = this.ema > 1 / 32 ? this.slow + dt : 0;
+      if (this.slow > 3) { this.level = 1; this.slow = 0; }
+    } else {
+      this.fast = this.ema < 1 / 55 ? this.fast + dt : 0;
+      if (this.fast > 10) { this.level = 2; this.fast = 0; }
+    }
+  }
+
+  update(dt, now) {
+    if (!this.on) return;
+    this.pace(dt);
+    const lv = LIFE_LEVELS[this.level];
+    const it = this.items;
+    for (const s of it.spin) s.o.rotation[s.axis] += s.speed * dt;
+    for (const b of it.bob) {
+      b.o.position.y = b.y + Math.sin(now * 1.5 + b.ph) * 0.012;
+      b.o.rotation.z = b.rz + Math.sin(now * 1.1 + b.ph) * 0.05;
+      b.o.rotation.x = b.rx + Math.sin(now * 0.9 + b.ph * 2) * 0.03;
+    }
+    for (const f of it.flag) f.o.rotation.y = f.ry + Math.sin(now * 4.2 + f.ph) * 0.14 + Math.sin(now * 7.1 + f.ph) * 0.05;
+    for (const f of it.flame) f.o.scale.set(1 + Math.sin(now * 9 + f.ph) * 0.08, 1 + Math.sin(now * 13 + f.ph) * 0.16 + Math.sin(now * 7.3) * 0.08, 1);
+    MAT.fire.emissiveIntensity = 0.9 + Math.sin(now * 11) * 0.2 + Math.sin(now * 17) * 0.1;
+    MAT.brew.emissiveIntensity = 0.8 + Math.sin(now * 2.2) * 0.35;
+    MAT.glow.emissiveIntensity = 0.95 + Math.sin(now * 3.1) * 0.1;
+    for (const s of it.sheep) {
+      // Now and then a sheep turns a little to graze elsewhere.
+      s.wait -= dt;
+      if (s.wait <= 0) {
+        s.goal = s.ry + Math.sin(now * 0.37 + s.ph * 5) * 0.9;
+        s.wait = 3 + ((Math.sin(now + s.ph * 3) + 1) / 2) * 7;
+      }
+      s.o.rotation.y += (s.goal - s.o.rotation.y) * Math.min(1, dt * 1.5);
+    }
+    SWAY.time.value = now;
+    SWAY.amount.value = lv.sway ? 0.022 : 0;
+    this.smoke(dt, now, lv);
+  }
+
+  smoke(dt, now, lv) {
+    const cam = this.view.camera;
+    // Every half second: which chimneys are in view, the nearest first, as many as the level allows.
+    this.refresh -= dt;
+    if (this.refresh <= 0) {
+      this.refresh = 0.5;
+      this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      const list = [];
+      for (const e of this.items.smoke) {
+        if (!e.o.parent || !e.o.parent.visible) continue;
+        e.o.getWorldPosition(this.v3);
+        if (!this.frustum.containsPoint(this.v3)) continue;
+        e.x = this.v3.x; e.y = this.v3.y; e.z = this.v3.z;
+        e.d = this.v3.distanceToSquared(cam.position);
+        list.push(e);
+      }
+      list.sort((a, b) => a.d - b.d);
+      this.active = list.slice(0, lv.chimneys);
+    }
+    // One gentle wind for the whole realm, slowly turning.
+    const wx = Math.cos(now * 0.05) * 0.12 + 0.05;
+    const wz = Math.sin(now * 0.037) * 0.1;
+    const P = this.puffs;
+    const max = Math.min(PUFFS, lv.puffs);
+    for (const e of this.active) {
+      e.t -= dt;
+      if (e.t > 0) continue;
+      const k = SMOKE[e.kind];
+      e.t = k.every * (0.75 + Math.random() * 0.5);
+      if (this.live >= max) continue;
+      const i = this.live++ * 9;
+      P[i] = e.x + (Math.random() - 0.5) * 0.02;
+      P[i + 1] = e.y;
+      P[i + 2] = e.z + (Math.random() - 0.5) * 0.02;
+      P[i + 3] = (Math.random() - 0.5) * 0.04;
+      P[i + 4] = k.rise * (0.85 + Math.random() * 0.3);
+      P[i + 5] = (Math.random() - 0.5) * 0.04;
+      P[i + 6] = 0;
+      P[i + 7] = k.life * (0.85 + Math.random() * 0.3);
+      P[i + 8] = k.size * (0.8 + Math.random() * 0.4);
+      this.mesh.setColorAt(i / 9, this.color.setHex(k.color));
+    }
+    const mat = this.mesh.instanceMatrix.array;
+    const fade = this.fade.array;
+    for (let n = 0; n < this.live;) {
+      const i = n * 9;
+      P[i + 6] += dt;
+      const t = P[i + 6] / P[i + 7];
+      if (t >= 1) {
+        // Gone: the last puff takes its place.
+        this.live--;
+        if (n !== this.live) {
+          P.copyWithin(i, this.live * 9, this.live * 9 + 9);
+          this.mesh.instanceColor.array.copyWithin(n * 3, this.live * 3, this.live * 3 + 3);
+        }
+        continue;
+      }
+      P[i] += (P[i + 3] + wx * t) * dt;
+      P[i + 1] += P[i + 4] * dt;
+      P[i + 2] += (P[i + 5] + wz * t) * dt;
+      P[i + 4] *= 1 - dt * 0.25;
+      const s = P[i + 8] * (0.6 + 1.6 * t);
+      const m = n * 16;
+      mat[m] = s; mat[m + 1] = 0; mat[m + 2] = 0; mat[m + 3] = 0;
+      mat[m + 4] = 0; mat[m + 5] = s * 0.85; mat[m + 6] = 0; mat[m + 7] = 0;
+      mat[m + 8] = 0; mat[m + 9] = 0; mat[m + 10] = s; mat[m + 11] = 0;
+      mat[m + 12] = P[i]; mat[m + 13] = P[i + 1]; mat[m + 14] = P[i + 2]; mat[m + 15] = 1;
+      fade[n] = Math.min(1, t / 0.12) * Math.pow(1 - t, 1.4) * 0.8;
+      n++;
+    }
+    this.mesh.count = this.live;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.fade.needsUpdate = true;
+  }
+}
 
 // ---------- the view ----------
 
@@ -1546,6 +1904,12 @@ export class View {
       }),
     );
     kenneyPalette(this.templates);
+    // Trees that sway (only on the board: see Life), and a flock of sheep each on its own.
+    for (const [name, root] of Object.entries(this.templates)) {
+      if (!/^(trees_[AB]_(small|medium|large)|tree_single_[AB])$/.test(name)) continue;
+      root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(swaying) : swaying(o.material); });
+    }
+    splitFlock(this.templates['hexkit/building-sheep']);
     // High peaks: KayKit's bare mountains with snow on their tops.
     for (const m of ['mountain_A', 'mountain_B', 'mountain_C']) this.templates[m + '_snow'] = snowy(this.templates[m]);
     for (const [name, make] of Object.entries(SHAPES)) {
@@ -1556,6 +1920,7 @@ export class View {
       this.templates[name] = g;
     }
     this.makeClouds();
+    this.life = new Life(this);
     this.thumbs = new Thumbs(this);
   }
 
@@ -1678,6 +2043,7 @@ export class View {
       m.rotation.set(d.rx || 0, d.ry || 0, d.rz || 0);
       if (Array.isArray(d.s)) m.scale.set(...d.s);
       else if (d.s) m.scale.setScalar(d.s);
+      this.life?.tag(m, d);
       (d.camp ? camp : top).add(m);
     }
     if (camp.children.length) {
@@ -1697,6 +2063,7 @@ export class View {
       // The layer's flag in a fixed corner of the world (so undo the tile's turn), and a rim.
       const a = tile.rot * STEP;
       const flag = this.model('flag_blue', banner.uv);
+      flag.userData.life = { flag: true };
       flag.position.set(FLAG_AT.x * Math.cos(a) + FLAG_AT.z * Math.sin(a), BASES[tile.base].open ? -0.2 : 0, -FLAG_AT.x * Math.sin(a) + FLAG_AT.z * Math.cos(a));
       flag.rotation.y = a + 0.5;
       flag.scale.setScalar(2);
@@ -1820,11 +2187,21 @@ export class View {
         this.views.delete(k);
       }
     }
+    this.life?.collect();
   }
 
   clear() {
     for (const v of this.views.values()) this.board.remove(v.group);
     this.views.clear();
+    this.life?.collect();
+  }
+
+  // The Animations switch (and, for measuring, the level: 2 all, 1 less; `auto` lets it change).
+  setLife(on, { level, auto } = {}) {
+    if (!this.life) return;
+    this.life.set(on);
+    if (level) this.life.level = level;
+    if (auto !== undefined) this.life.auto = auto;
   }
 
   drop(g) {
@@ -2084,6 +2461,8 @@ export class View {
         if (dx < -45) c.position.x += 90;
       }
       this.updateCamera();
+      this.camera.updateMatrixWorld();
+      if (this.life && !document.hidden) this.life.update(dt, now);
       this.onFrame?.(dt);
       this.renderer.render(this.scene, this.camera);
     };
@@ -2096,6 +2475,9 @@ function ghostMaterial(mat, legal) {
   const k = mat.uuid + legal;
   if (!ghostCache.has(k)) {
     const m = mat.clone();
+    // The ghost stands still: no swaying trees (see Life).
+    m.onBeforeCompile = function () {};
+    m.customProgramCacheKey = THREE.Material.prototype.customProgramCacheKey;
     m.transparent = true;
     m.opacity = legal ? 0.85 : 0.55;
     if (!legal) m.color = new THREE.Color(0xff7a6a);
