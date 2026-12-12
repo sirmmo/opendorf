@@ -75,17 +75,36 @@ export const FEATURES = ['forest', 'field', 'village', 'meadow', 'mountain', 'ru
 // marsh can spread from the water's edge; see isWet in rules.js).
 export const needsWater = (feature) => feature === 'marsh';
 
+// Mixed tiles: a village beside a wood, or beside its fields. The six sides of the tile split
+// into two runs: `split` sides of village (its own sides 0 to split-1, turning with the tile),
+// and the rest of the second land (`mix`). A tile without `mix` has its one feature on all six
+// sides, as every tile had before. Each run is part of the groups of its land: two tiles join a
+// forest only where the sides they touch along are both forest. A mixed tile counts as a whole
+// tile for each of its lands (a village tile and a forest tile), and its houses are houses like
+// any village's.
+export const MIXES = { village: ['forest', 'field'] };
+export const SPLITS = [1, 2, 3];
+export function isMixKind(feature, mix, split) {
+  return !!MIXES[feature]?.includes(mix) && SPLITS.includes(split);
+}
+
 // What the realm's carts bring, with relative weights.
 export const BAG = [
-  { base: 'grass', feature: 'forest', w: 20 },
-  { base: 'grass', feature: 'field', w: 13 },
-  { base: 'grass', feature: 'village', w: 16 },
+  // (Forest, field and village each gave up a little to the mixed tiles below, so a realm grows
+  // as big and as rich as before: tools/balance.mjs.)
+  { base: 'grass', feature: 'forest', w: 19.4 },
+  { base: 'grass', feature: 'field', w: 12.6 },
+  { base: 'grass', feature: 'village', w: 13 },
   { base: 'grass', feature: 'meadow', w: 6 },
   { base: 'grass', feature: 'mountain', w: 4 },
   { base: 'grass', feature: 'ruins', w: 3.5 },
   { base: 'grass', feature: 'hills', w: 4 },
   { base: 'grass', feature: 'marsh', w: 2.5 },
   { base: 'grass', feature: 'pasture', w: 2 },
+  // Mixed: houses on one, two or three sides, the wood or the fields on the rest. A treat, not
+  // a staple: all six together about one tile in 35 (two or three a realm).
+  ...SPLITS.map((split) => ({ base: 'grass', feature: 'village', mix: 'forest', split, w: 0.55 })),
+  ...SPLITS.map((split) => ({ base: 'grass', feature: 'village', mix: 'field', split, w: 0.45 })),
 
   { base: 'road_A', w: 4 },
   { base: 'road_B', w: 3 },
@@ -140,6 +159,7 @@ function ways(base) {
 export const PALETTE_GROUPS = ['land', 'road', 'river', 'sea'];
 export const PALETTE = [
   ...FEATURES.map((feature) => ({ base: 'grass', feature, group: 'land' })),
+  ...Object.entries(MIXES).flatMap(([feature, mixes]) => mixes.flatMap((mix) => SPLITS.map((split) => ({ base: 'grass', feature, mix, split, group: 'land' })))),
   { base: 'grass', group: 'land' },
   ...PALETTE_GROUPS.slice(1).flatMap((g) =>
     Object.keys(BASES).filter((b) => groupOf(b) === g).sort((x, y) => ways(x) - ways(y)).map((base) => ({ base, group: g }))),
@@ -155,8 +175,14 @@ export const BANNERS = {
   green: { name: 'Green', hex: '#13a06a', ink: '#ffffff', uv: 0.375 },
 };
 
-// A short name for a tile kind, e.g. "Forest", "Road, bend", "River, 3 ways", "Coast, sea on 2 sides".
+// A short name for a tile kind, e.g. "Forest", "Road, bend", "River, 3 ways", "Coast, sea on 2 sides",
+// "Village and forest, houses on 2 sides".
+const LAND_NAME = { forest: 'forest', field: 'fields' };
 export function tileName(kind) {
+  if (kind.mix) {
+    const n = kind.split;
+    return `Village and ${LAND_NAME[kind.mix] || kind.mix}, houses on ${n} side${n > 1 ? 's' : ''}`;
+  }
   if (kind.feature) return kind.feature[0].toUpperCase() + kind.feature.slice(1);
   const e = BASES[kind.base].edges;
   const count = (c) => [...e].filter((x) => x === c).length;

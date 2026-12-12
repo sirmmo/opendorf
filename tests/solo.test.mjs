@@ -9,8 +9,12 @@
 // its five games now deal or play otherwise. tests/fixtures/solo-games.json holds the same games
 // recorded with the shore rules, and recorded again when new tiles came into the bag (pastures,
 // islands, reefs and wrecks) and new buildings into the realm (town walls, harbours, the woods
-// felled and grown back): a new bag deals every seed otherwise. The save in the old file is
-// still played on from where it was saved, to the end recorded with it there.
+// felled and grown back): a new bag deals every seed otherwise. They were recorded once more when
+// mixed tiles (a village beside a wood or its fields) came into the bag, taking a little of the
+// forest's, the fields' and the village's share: with the bag as it was, the rules with mixed
+// tiles play these games exactly as before (no tile of theirs is mixed), so only the deal moved.
+// tools/record-solo.mjs records them. The save in the old file is still played on from where it
+// was saved, to the end recorded with it there.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

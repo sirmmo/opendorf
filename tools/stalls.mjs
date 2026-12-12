@@ -8,7 +8,7 @@ import { newGame, place, discard, preview, legalSpots } from '../js/rules.js';
 import { BAG } from '../js/tiles.js';
 
 const games = Number(process.argv[2] || 40);
-const name = (k) => k.feature || k.base;
+const name = (k) => (k.mix ? `${k.feature}+${k.mix}/${k.split}` : k.feature || k.base);
 const kinds = [...new Map(BAG.map((k) => [name(k), k])).values()];
 const none = Object.fromEntries(kinds.map((k) => [name(k), 0]));
 const forced = {};
@@ -41,8 +41,8 @@ for (let g = 0; g < games; g++) {
 }
 console.log(`${games} games, ${turns} turns, ${laid} laid, ${discards} thrown away for want of a spot`);
 console.log(`renown ${(score / games).toFixed(1)} a game; built ${Object.entries(built).sort().map(([b, n]) => `${b} ${n}`).join(', ')}`);
-console.log('kind'.padEnd(16), 'no spot', 'thrown away');
+console.log('kind'.padEnd(20), 'no spot', 'thrown away');
 for (const k of kinds) {
   const n = name(k);
-  console.log(n.padEnd(16), ((100 * none[n]) / turns).toFixed(1).padStart(6) + '%', String(forced[n] || 0).padStart(6));
+  console.log(n.padEnd(20), ((100 * none[n]) / turns).toFixed(1).padStart(6) + '%', String(forced[n] || 0).padStart(6));
 }

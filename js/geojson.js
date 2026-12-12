@@ -6,7 +6,7 @@
 // `metersPerUnit` metres (default 50, so a tile is 100 m across).
 
 import { BASES, BUILDINGS, CAMPS } from './tiles.js';
-import { DIRS, dungeonLink, innLink, digLink, digOf, museumLink, edgeAt, groups, key } from './rules.js';
+import { DIRS, dungeonLink, innLink, digLink, digOf, museumLink, edgeAt, featureAt, groups, key } from './rules.js';
 import { projector, dissolve, polygonGeometry, feature } from './geo.js';
 
 const SQ3 = Math.sqrt(3);
@@ -22,6 +22,24 @@ function hexRing(t) {
     ring.push([cx + Math.cos(a) * R, cz + Math.sin(a) * R]);
   }
   ring.push(ring[0]);
+  return ring;
+}
+
+// A mixed tile's part for one of its lands: from its middle out to the corners of the sides
+// that land holds (the village on the tile's own sides 0 to split-1, its other land on the rest).
+function partRing(t, land) {
+  const [cx, cz] = center(t);
+  const village = land === t.feature;
+  // World side k runs from corner k-1 to corner k.
+  const first = village ? t.rot - 1 : t.rot + t.split - 1;
+  const count = village ? t.split : 6 - t.split;
+  const ring = [[cx, cz]];
+  for (let i = 0; i <= count; i++) {
+    const c = first + i;
+    const a = (c * Math.PI) / 3 + Math.PI / 6;
+    ring.push([cx + Math.cos(a) * R, cz + Math.sin(a) * R]);
+  }
+  ring.push([cx, cz]);
   return ring;
 }
 
@@ -46,7 +64,8 @@ export function toGeoJSON(state, { origin = [0, 0], metersPerUnit = 50 } = {}) {
   ];
   for (const [kind, name] of areas) {
     for (const g of groups(state, kind)) {
-      const rings = g.map((k) => hexRing(state.tiles[k]));
+      // A mixed tile is in a village and in a wood (or fields): each takes its part of the tile.
+      const rings = g.map((k) => (state.tiles[k].mix ? partRing(state.tiles[k], kind) : hexRing(state.tiles[k])));
       features.push(feature(polygonGeometry(dissolve(rings), project), { layer: 'area', kind: name, tiles: g.length }));
     }
   }
@@ -97,7 +116,10 @@ export function toGeoJSON(state, { origin = [0, 0], metersPerUnit = 50 } = {}) {
     const neighbours = DIRS.filter(([dq, dr]) => state.tiles[key(t.q + dq, t.r + dr)]).length;
     features.push(feature(polygonGeometry([[hexRing(t)]], project), {
       layer: 'tile', q: t.q, r: t.r, base: t.base, model: BASES[t.base].model, rotation: t.rot * 60,
-      edges, feature: t.feature || null, building: t.building || null, camp: t.camp || null, dungeon: !!t.dungeon,
+      edges, feature: t.feature || null, building: t.building || null,
+      // A mixed tile: its second land, and the land on each side (edge 0 to 5, as `edges`).
+      feature2: t.mix || null,
+      ...(t.mix ? { sides: [0, 1, 2, 3, 4, 5].map((k) => featureAt(t, k)) } : {}), camp: t.camp || null, dungeon: !!t.dungeon,
       neighbours, order: t.id,
       // Played together: who laid it (a solo realm's tiles have no such property).
       ...(t.by !== undefined && state.players ? { laid_by: state.players[t.by]?.name ?? null } : {}),

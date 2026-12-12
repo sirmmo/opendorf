@@ -14,7 +14,7 @@
 import {
   BASES, BAG, BUILDINGS, FEATURES, WORKSHOPS, CIVIC, COMBOS, REACH, WITCH_MARSH, CAMPS, CLEARS_CAMPS, DUNGEON_MOUNTAIN,
   DELVE_URL, INN_URL, DIG_URL, MUSEUM_URL, HARBOUR_VILLAGE, PASTURE_BONUS, REGROW, REGROW_PTS,
-  workshopsFor, compatible, cornersAgree, needsWater, ruinLayout,
+  workshopsFor, compatible, cornersAgree, needsWater, ruinLayout, isMixKind,
 } from './tiles.js';
 
 export const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
@@ -63,6 +63,18 @@ export function fits(a, b, k) {
   if (!compatible(edgeAt(a, k), edgeAt(b, (k + 3) % 6), !!BASES[a.base].open, !!BASES[b.base].open)) return false;
   return cornersAgree(cornerAt(a, k), cornerAt(b, (k + 2) % 6))
     && cornersAgree(cornerAt(a, (k + 5) % 6), cornerAt(b, (k + 3) % 6));
+}
+
+// The land on a tile's world side k: its feature, or on a mixed tile the land of the run that side
+// belongs to (village on its own sides 0 to split-1, `mix` on the rest). Null for a tile without one.
+export function featureAt(tile, k) {
+  if (!tile.mix) return tile.feature || null;
+  return (((k - tile.rot) % 6) + 6) % 6 < tile.split ? tile.feature : tile.mix;
+}
+
+// Has the tile this land anywhere (a mixed tile has two)?
+export function hasFeature(tile, feature) {
+  return !!tile && (tile.feature === feature || tile.mix === feature);
 }
 
 export function neighbours(q, r) {
@@ -139,7 +151,7 @@ function inGroup(tile, kind) {
     case 'hills':
     case 'marsh':
     case 'pasture':
-      return tile.feature === kind;
+      return hasFeature(tile, kind);
     case 'road':
       return BASES[tile.base].edges.includes('R');
     case 'river':
@@ -152,13 +164,18 @@ function inGroup(tile, kind) {
 
 const LINK = { road: 'R', river: 'W', sea: 'S' };
 
+// Lands join where the sides that touch are both that land: any two tiles of one land, and a mixed
+// tile through the run of its sides that shows it.
 function linked(a, b, k, kind) {
   const e = LINK[kind];
-  if (!e) return true; // features join with any neighbour of the same feature
+  if (!e) return featureAt(a, k) === kind && featureAt(b, (k + 3) % 6) === kind;
   return edgeAt(a, k) === e && edgeAt(b, (k + 3) % 6) === e;
 }
 
-// Connected groups of one kind, each a list of tile keys.
+// Connected groups of one kind, each a list of tile keys. A mixed tile has one run of sides for
+// each of its lands, so it is in at most one group of each, and counts as a whole tile in both:
+// its village run may join a village while its forest run joins a forest (or joins two forests
+// into one).
 export function groups(state, kind) {
   const seen = new Set();
   const out = [];
@@ -238,6 +255,10 @@ export function newGame(seed = String(Date.now() % 1e9), { mode = 'normal', play
 function addTile(state, piece, q, r, rot, by) {
   const t = { id: state.nextId++, q, r, rot, base: piece.base, v: piece.v };
   if (piece.feature) t.feature = piece.feature;
+  if (piece.mix) {
+    t.mix = piece.mix;
+    t.split = piece.split;
+  }
   if (by !== undefined && by !== null) t.by = by;
   state.tiles[key(q, r)] = t;
   return t;
@@ -247,6 +268,10 @@ function addTile(state, piece, q, r, rot, by) {
 function makePiece(state, kind) {
   const piece = { base: kind.base, v: Math.floor(rand(state) * 1e6) };
   if (kind.feature) piece.feature = kind.feature;
+  if (kind.mix) {
+    piece.mix = kind.mix;
+    piece.split = kind.split;
+  }
   return piece;
 }
 
@@ -297,10 +322,13 @@ export function place(state, q, r, rot) {
     const o = tileAt(state, n.q, n.r);
     if (!o) continue;
     pts += 1;
-    if (t.feature && t.feature !== 'meadow' && o.feature === t.feature) pts += 2;
+    // The same land on both sides of the join (a mixed tile shows each land on its own sides).
+    const here = featureAt(t, n.k);
+    const there = featureAt(o, (n.k + 3) % 6);
+    if (here && here !== 'meadow' && there === here) pts += 2;
     // A flock earns beside a village or fields (whichever is laid second).
-    if ((t.feature === 'pasture' && (o.feature === 'village' || o.feature === 'field'))
-      || (o.feature === 'pasture' && (t.feature === 'village' || t.feature === 'field'))) pts += PASTURE_BONUS;
+    if ((here === 'pasture' && (there === 'village' || there === 'field'))
+      || (there === 'pasture' && (here === 'village' || here === 'field'))) pts += PASTURE_BONUS;
     const e = edgeAt(t, n.k);
     if (e === 'R' || e === 'W') pts += 2;
     else if (e === 'S' && edgeAt(o, (n.k + 3) % 6) === 'S') pts += 1;
@@ -334,11 +362,19 @@ export function discard(state) {
   return events;
 }
 
-// Is `kind` a tile that exists: a known base, and a feature only on plain grass?
+// Is `kind` a tile that exists: a known base, a feature only on plain grass, and a second land
+// only as one of the mixed tiles (a village beside a wood or fields, on 1 to 3 sides)?
 export function isTileKind(kind) {
   if (!kind || typeof kind !== 'object' || !Object.prototype.hasOwnProperty.call(BASES, kind.base)) return false;
+  if (kind.mix !== undefined && kind.mix !== null) return kind.base === 'grass' && isMixKind(kind.feature, kind.mix, kind.split);
   if (kind.feature === undefined || kind.feature === null) return true;
   return kind.base === 'grass' && FEATURES.includes(kind.feature);
+}
+
+// Are two tile kinds the same ({ base, feature?, mix?, split? })?
+export function sameKind(a, b) {
+  return a.base === b.base && (a.feature || null) === (b.feature || null) && (a.mix || null) === (b.mix || null)
+    && (a.mix ? a.split === b.split : true);
 }
 
 // Sandbox only: the player chooses the tile to lay next ({ base, feature? }). It stays chosen
@@ -347,8 +383,12 @@ export function choose(state, kind) {
   if (!isSandbox(state) || state.over || !isTileKind(kind)) return null;
   const choice = { base: kind.base };
   if (kind.feature) choice.feature = kind.feature;
+  if (kind.mix) {
+    choice.mix = kind.mix;
+    choice.split = kind.split;
+  }
   const cur = state.queue[0];
-  if (cur && cur.base === choice.base && (cur.feature || null) === (choice.feature || null)) {
+  if (cur && sameKind(cur, choice)) {
     state.choice = choice;
     return cur;
   }
@@ -424,9 +464,10 @@ function housesBy(state, keys, inside) {
   const found = new Map();
   for (const k of keys) {
     const t = state.tiles[k];
-    if (inside) {
+    // A mixed tile's houses stand beside its own wood or fields.
+    if (inside || (t.mix && isHouse(t))) {
       if (isHouse(t)) found.set(k, t);
-      continue;
+      if (inside) continue;
     }
     for (const n of neighbours(t.q, t.r)) {
       const o = tileAt(state, n.q, n.r);
@@ -469,6 +510,7 @@ function build(state, tile, building, events, group) {
 
 // A lumbermill fells a forest tile beside it (the oldest, not one the bandits hold, and if it
 // can, not the one that has just grown back): stumps and a stack of logs, for REGROW moves.
+// Only whole forest tiles are felled: a mixed tile's wood is its village's own, and stays.
 function fell(state, mill, not = null) {
   const wood = neighbours(mill.q, mill.r).map((n) => tileAt(state, n.q, n.r))
     .filter((o) => o && o.feature === 'forest' && !o.camp && o.cut === undefined)
@@ -520,7 +562,7 @@ function wilds(state, placed, events) {
     }
   }
   for (const [camp, c] of Object.entries(CAMPS)) {
-    if (placed.feature !== c.land) continue;
+    if (!hasFeature(placed, c.land)) continue;
     const g = groups(state, c.land).find((x) => x.includes(key(placed.q, placed.r)));
     if (g.length < c.size || g.some((k) => state.tiles[k].camp)) continue;
     if (within(state, g, REACH, (o) => o.feature === 'village')) continue;
@@ -584,7 +626,7 @@ export function digOf(state, tile) {
     if (near.some((o) => o.feature === 'marsh')) kind = 'fen';
     else if (near.some((o) => edges(o).includes('S'))) kind = 'harbour';
     else if (near.some((o) => o.feature === 'village' || edges(o).includes('R'))) kind = 'village';
-    else if (near.filter((o) => o.feature === 'forest').length >= 2) kind = 'settlement';
+    else if (near.filter((o) => hasFeature(o, 'forest')).length >= 2) kind = 'settlement';
     else kind = ruinLayout(t.v) === 2 ? 'village' : 'villa';
   }
   if (!kind) return null;
@@ -644,7 +686,8 @@ function growOnce(state, events) {
   }
   for (const g of groups(state, 'village')) {
     const has = (b) => g.some((k) => state.tiles[k].building === b);
-    const houses = favour(state, housesBy(state, g, true), g);
+    // Town buildings go up on a whole village tile while the village has one free.
+    const houses = favour(state, wholeFirst(housesBy(state, g, true)), g);
     if (!houses.length) continue;
     for (const c of CIVIC) {
       if (g.length >= c.size && !has(c.building)) {
@@ -711,6 +754,11 @@ function growOnce(state, events) {
   return false;
 }
 
+// Houses on whole village tiles first, then those on mixed tiles (each in the order given).
+function wholeFirst(houses) {
+  return [...houses.filter((t) => !t.mix), ...houses.filter((t) => t.mix)];
+}
+
 function mostCentral(state, houses) {
   let best = houses[0];
   let bestN = -1;
@@ -736,7 +784,7 @@ function offered(state, kind) {
 
 export function countFeature(state, feature) {
   let n = 0;
-  for (const t of Object.values(state.tiles)) if (t.feature === feature) n++;
+  for (const t of Object.values(state.tiles)) if (hasFeature(t, feature)) n++;
   return n;
 }
 
@@ -1038,7 +1086,7 @@ export function privateProgress(state, i, c) {
     case 'river': return mine(state, i, (t) => BASES[t.base].edges.includes('W'));
     case 'workshop': return mine(state, i, (t) => IS_WORKSHOP.has(t.building));
   }
-  return mine(state, i, (t) => t.feature === c.kind);
+  return mine(state, i, (t) => hasFeature(t, c.kind));
 }
 
 export function privateText(c) {

@@ -1,94 +1,94 @@
 {
- "recorded": "with the shore rules (a coast's water side meets only water, the open sea takes land and rivers, marsh beside marsh) and the new tiles and buildings (pastures, islands, reefs, wrecks; town walls, harbours, the woods felled and grown back)",
+ "recorded": "with the shore rules and the tiles and buildings of the realm (pastures, islands, reefs, wrecks; town walls, harbours, the woods felled and grown back), recorded again when mixed tiles (a village beside a wood or its fields) came into the bag: a new bag deals every seed otherwise",
  "games": [
   {
    "seed": "alpha",
    "player": "first",
-   "dealt": "6734afcf",
-   "moves": 51,
-   "score": 210,
-   "turn": 51,
+   "dealt": "942512c8",
+   "moves": 45,
+   "score": 150,
+   "turn": 45,
    "supply": 0,
    "stats": {
-    "placed": 51,
+    "placed": 45,
     "discarded": 0,
-    "built": 5,
-    "charters": 1,
+    "built": 3,
+    "charters": 0,
     "cleared": 0
    },
-   "final": "7dc87411"
+   "final": "8ecbad67"
   },
   {
    "seed": "beta",
    "player": "first",
    "dealt": "a8da34f2",
-   "moves": 47,
-   "score": 168,
-   "turn": 47,
+   "moves": 52,
+   "score": 220,
+   "turn": 52,
    "supply": 0,
    "stats": {
-    "placed": 46,
-    "discarded": 1,
-    "built": 4,
-    "charters": 0,
-    "cleared": 0
-   },
-   "final": "b157469c"
-  },
-  {
-   "seed": "day-2026-11-27",
-   "player": "first",
-   "dealt": "d0786e56",
-   "moves": 53,
-   "score": 221,
-   "turn": 53,
-   "supply": 0,
-   "stats": {
-    "placed": 53,
+    "placed": 52,
     "discarded": 0,
     "built": 5,
     "charters": 1,
     "cleared": 0
    },
-   "final": "03e7de25"
+   "final": "c52fdd09"
+  },
+  {
+   "seed": "day-2026-11-27",
+   "player": "first",
+   "dealt": "8733c5d5",
+   "moves": 50,
+   "score": 201,
+   "turn": 50,
+   "supply": 0,
+   "stats": {
+    "placed": 50,
+    "discarded": 0,
+    "built": 2,
+    "charters": 2,
+    "cleared": 0
+   },
+   "final": "3ad013de"
   },
   {
    "seed": "k3x9qz",
    "player": "greedy",
-   "dealt": "7a8c7464",
-   "moves": 69,
-   "score": 424,
-   "turn": 69,
+   "dealt": "9da402b1",
+   "moves": 62,
+   "score": 372,
+   "turn": 62,
    "supply": 0,
    "stats": {
-    "placed": 69,
+    "placed": 62,
     "discarded": 0,
-    "built": 10,
+    "built": 7,
     "charters": 3,
     "cleared": 0
    },
-   "final": "e04e284b"
+   "final": "09217e05"
   },
   {
    "seed": "camps",
    "player": "greedy",
    "dealt": "1349f545",
-   "moves": 75,
-   "score": 543,
-   "turn": 75,
+   "moves": 64,
+   "score": 403,
+   "turn": 64,
    "supply": 0,
    "stats": {
-    "placed": 75,
+    "placed": 64,
     "discarded": 0,
-    "built": 11,
-    "charters": 4,
+    "built": 8,
+    "charters": 3,
     "cleared": 0
    },
-   "final": "4dc664ce"
+   "final": "e3212acf"
   }
  ],
  "save": {
-  "score": 240,
-  "final": "05cd0a38"
+  "score": 329,
+  "final": "39ed13e8"
  }
 }
