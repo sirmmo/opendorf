@@ -290,6 +290,7 @@ node tools/stalls.mjs 40          # how often each kind of tile has nowhere to g
 | `achievements.json`, `vendor/openachievements/` | Achievements and stats; the openachievements browser host and its `.wasm` |
 | `tools/edges.py`, `tools/heights.py` | Measure which tile edges carry road, river or sea, and the height of each corner, from the KayKit meshes |
 | `tools/stalls.mjs` | Greedy solo games: for each kind of tile, how often it has no legal spot, and how often the tile in hand has to be thrown away |
+| `tools/record-solo.mjs` | Records `tests/fixtures/solo-games.json` again, when the rules or the bag change on purpose |
 | `models/` | The subset of the KayKit packs the game uses (glTF + each pack's shared texture); `models/ruins/` the Quaternius ruins pieces (GLB, flat colours); `models/nature/` and `models/graveyard/` the Kenney pieces (GLB; the Graveyard Kit with its own `Textures/colormap.png`) |
 
 The rules never touch the DOM or three.js, so the tests and the balance script run them
@@ -298,7 +299,9 @@ exactly as recorded (`tests/fixtures/solo-games.json`, the games of
 `tests/fixtures/solo-before-multiplayer.json` recorded again when the shore rules changed which
 tiles may touch), and that a save from before playing together goes on to the same end;
 `tests/together.test.mjs` covers turns, the rival renown, private charters, the turn that runs
-out, replaying an online move list and saves. `tests/shore.test.mjs` measures the meshes
+out, replaying an online move list and saves. `tests/mixed.test.mjs` covers mixed tiles: which sides join which lands, how
+they count towards groups, buildings, charters and the map, and that they deal, save and replay
+the same. `tests/shore.test.mjs` measures the meshes
 (`tests/meshes.mjs` reads them): every pair of tiles the rules let touch, the corners where the
 sea meets land and whole realms laid by the rules must meet without a step.
 
