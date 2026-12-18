@@ -120,10 +120,24 @@
     <button class="btn sandbox-only" id="bLeave">Back to my realm</button>
     <button class="btn alt sandbox-only" id="bNewSandbox">New sandbox realm</button>
     <button class="btn alt" id="bGeo">Download map (GeoJSON)</button>
+    <button class="btn alt" id="bFoundry">Export to Foundry…</button>
     <button class="btn alt" id="bMotion" aria-pressed="true" title="Turning sails, chimney smoke, bobbing boats and swaying trees">Animations: on</button>
     <div class="install-slot" data-button="btn alt" data-note="Plays offline, but for online rooms"></div>
     <p class="best normal-only">Best renown: <b id="best">0</b></p>
     <button class="btn ghost" id="bMenuClose">Back</button>
+  </div>
+</div>
+
+<div id="foundry" class="overlay" hidden>
+  <div class="sheet small">
+    <h2>Export to Foundry</h2>
+    <p>Play this realm on a virtual tabletop, on its own hex grid: a hex is a tile, 100 metres across. Town walls and gates, the high peaks and the water's edge come with it, and the villages' lights.</p>
+    <p class="hint" id="foundrySummary"></p>
+    <button class="btn" id="bFoundryFile">Download the scene file (with this view)</button>
+    <button class="btn alt" id="bFoundryCode">Copy the scene code</button>
+    <textarea id="foundryCode" class="scene-code" rows="3" readonly aria-label="Scene code"></textarea>
+    <p class="hint">In Foundry VTT, with the <b>FantasyMaps Map Canvas</b> module (2.1 or later): Create Scene → <i>From one of our games</i>, then drop the file or paste the code. The file carries the realm as you see it; the code is shorter and gets a drawn map.</p>
+    <button class="btn ghost" id="bFoundryClose">Back</button>
   </div>
 </div>
 

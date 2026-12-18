@@ -2,6 +2,8 @@ import { View } from './view.js';
 import * as R from './rules.js';
 import { BANNERS, BUILDINGS, CAMPS, PALETTE, PALETTE_GROUPS, tileName } from './tiles.js';
 import { toGeoJSON } from './geojson.js';
+import { toFoundryScene, frameInGame, FOUNDRY_EXPORT } from './foundry.js';
+import { sceneCode, sceneFile, sceneFileName, sceneSummary } from './ofm-scene.js';
 import { loadSaved as loadSlot, saveGame } from './saves.js';
 import * as Net from './net.js';
 import { keepForOffline } from './install.js';
@@ -845,7 +847,7 @@ canvas.addEventListener('wheel', (e) => {
 window.addEventListener('keydown', (e) => {
   if (e.target.closest?.('input,textarea')) return;
   const k = e.key.toLowerCase();
-  const sheets = ['help', 'menu', 'dungeon', 'inn', 'dig', 'museum', 'together', 'lobby', 'curtain'];
+  const sheets = ['help', 'menu', 'dungeon', 'inn', 'dig', 'museum', 'together', 'lobby', 'curtain', 'foundry'];
   if (k === 'l' && sheets.every((id) => $(id).hidden)) {
     toggleAchievements();
     e.preventDefault();
@@ -937,6 +939,57 @@ function downloadGeo() {
 }
 $('bGeo').onclick = downloadGeo;
 
+// ---------- Foundry VTT: the realm as a scene (js/foundry.js) ----------
+// Can be switched off: FOUNDRY_EXPORT in js/foundry.js, or ?foundry=off.
+let foundryScene = null;
+async function openFoundry() {
+  $('menu').hidden = true;
+  try {
+    const u = new URL(location.href);
+    u.search = '?seed=' + encodeURIComponent(state.seed);
+    foundryScene = toFoundryScene(state, { title: `OpenDorf realm ${state.seed}`, link: u.href });
+  } catch (err) {
+    toast(String(err.message || err));
+    return;
+  }
+  const n = sceneSummary(foundryScene);
+  $('foundrySummary').textContent = `${Object.keys(state.tiles).length} tiles · ${n.walls} walls · ${n.doors} gates · ${n.lights} lights`;
+  $('foundryCode').value = '…';
+  $('foundry').hidden = false;
+  $('foundryCode').value = await sceneCode(foundryScene);
+}
+function downloadFoundry() {
+  if (!foundryScene) return;
+  let picture = null;
+  try {
+    const f = frameInGame(foundryScene, Object.values(state.tiles));
+    picture = view.snapshotTopDown(f.x0, f.z0, f.width, f.height, 50);
+  } catch (err) {
+    console.warn('top-down picture', err);
+  }
+  const blob = new Blob([sceneFile(foundryScene, picture)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = sceneFileName(foundryScene);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('bFoundry').onclick = openFoundry;
+$('bFoundryFile').onclick = downloadFoundry;
+$('bFoundryCode').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('foundryCode').value);
+    toast('Scene code copied');
+  } catch {
+    $('foundryCode').select();
+    toast('Select the code and copy it');
+  }
+};
+$('bFoundryClose').onclick = () => { $('foundry').hidden = true; };
+if (!FOUNDRY_EXPORT || new URLSearchParams(location.search).get('foundry') === 'off') $('bFoundry').hidden = true;
+
 // ---------- animations ----------
 
 // The board's small life (sails, smoke, boats, flags, fires, sheep, swaying trees): on unless
@@ -978,7 +1031,7 @@ $('bMineClose').onclick = () => { $('mine').hidden = true; };
 $('mineLink').onclick = () => { $('mine').hidden = true; unlockOnce('PROSPECTOR'); };
 $('bMuseumClose').onclick = () => { $('museum').hidden = true; };
 $('museumLink').onclick = () => { $('museum').hidden = true; unlockOnce('CURATOR'); };
-for (const id of ['help', 'menu', 'dungeon', 'inn', 'dig', 'mine', 'museum', 'together']) {
+for (const id of ['help', 'menu', 'dungeon', 'inn', 'dig', 'mine', 'museum', 'together', 'foundry']) {
   $(id).addEventListener('click', (e) => {
     if (e.target.id === id) $(id).hidden = true;
   });
@@ -1550,7 +1603,7 @@ async function boot() {
   applyMotion();
   view.start();
   if (join) joinRoom(join, true);
-  window.__opendorf = {
+  window.__opendorf = { openFoundry, toFoundryScene, get foundryScene() { return foundryScene; },
     get state() { return state; }, get net() { return net; }, get together() { return together; },
     view, R, placeAt, rotate, chooseTile, enterSandbox, leaveSandbox, tap, discardTile, openTogether, joinRoom,
   };

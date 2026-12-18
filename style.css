@@ -326,3 +326,6 @@ body.rival #scorecard .stat:first-child { display: none; }
   /* Achievement toasts (vendor/openachievements) above the tray, not over it. */
   .oa-toasts { right: calc(8px + var(--safe-r)); bottom: calc(118px + var(--safe-b)); }
 }
+
+/* Export to Foundry: the scene code, to copy */
+.scene-code { width: 100%; box-sizing: border-box; margin: 10px 0 0; font: 11px/1.35 ui-monospace, monospace; color: var(--ink); background: var(--paper-2); border: 1px solid var(--ink-soft); border-radius: 8px; padding: 6px 8px; resize: none; word-break: break-all; }
